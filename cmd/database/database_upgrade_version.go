@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/civo/civogo"
 	"github.com/civo/cli/common"
@@ -16,9 +17,19 @@ import (
 var errVersionUpgradeChecksFailed = errors.New("pre-flight checks failed")
 
 // runMajorVersionUpgrade upgrades one PostgreSQL database in place to the
-// major given with --postgres-version and exits non-zero when it does not.
+// major given with --postgres-version, now or at the time given with --at,
+// and exits non-zero when it does not.
 func runMajorVersionUpgrade(client *civogo.Client, db *civogo.Database) {
-	err := majorVersionUpgrade(client, db, upgradePostgresVersion, upgradeDryRun, confirmMajorVersionUpgrade)
+	var at *time.Time
+	if upgradeAt != "" {
+		t, err := parseTargetTime(upgradeAt)
+		if err != nil {
+			utility.Error("%s", err)
+			os.Exit(1)
+		}
+		at = &t
+	}
+	err := majorVersionUpgrade(client, db, upgradePostgresVersion, at, upgradeDryRun, confirmMajorVersionUpgrade)
 	if err == nil {
 		return
 	}
@@ -31,9 +42,11 @@ func runMajorVersionUpgrade(client *civogo.Client, db *civogo.Database) {
 // majorVersionUpgrade runs the pre-flight checks first, so a failing check is
 // shown in full before anything changes. The real request is only sent when
 // every check passes, it is not a dry run and confirm agrees, and it asks for
-// the major the checks were run against.
-func majorVersionUpgrade(client *civogo.Client, db *civogo.Database, target string, dryRun bool,
-	confirm func(db *civogo.Database, plan *civogo.UpgradeDatabaseVersionResponse) bool) error {
+// the major the checks were run against. With at the upgrade is scheduled for
+// that time instead of started; the time is sent with the real request only,
+// so the API is the one to judge it.
+func majorVersionUpgrade(client *civogo.Client, db *civogo.Database, target string, at *time.Time, dryRun bool,
+	confirm func(db *civogo.Database, plan *civogo.UpgradeDatabaseVersionResponse, at *time.Time) bool) error {
 	plan, err := client.UpgradeDatabaseVersion(db.ID, &civogo.UpgradeDatabaseVersionRequest{TargetVersion: strings.TrimSpace(target), ValidateOnly: true})
 	if err != nil {
 		return fmt.Errorf("failed to check the upgrade: %w", err)
@@ -51,13 +64,16 @@ func majorVersionUpgrade(client *civogo.Client, db *civogo.Database, target stri
 		return nil
 	}
 
-	if !confirm(db, plan) {
+	if !confirm(db, plan, at) {
 		fmt.Println("Aborted")
 		return nil
 	}
 
-	result, err := client.UpgradeDatabaseVersion(db.ID, &civogo.UpgradeDatabaseVersionRequest{TargetVersion: plan.ToVersion})
+	result, err := client.UpgradeDatabaseVersion(db.ID, &civogo.UpgradeDatabaseVersionRequest{TargetVersion: plan.ToVersion, ScheduledAt: at})
 	if err != nil {
+		if at != nil {
+			return fmt.Errorf("failed to schedule the upgrade: %w", err)
+		}
 		return fmt.Errorf("failed to upgrade the database: %w", err)
 	}
 	writeVersionUpgrade(db, result)
@@ -67,7 +83,7 @@ func majorVersionUpgrade(client *civogo.Client, db *civogo.Database, target stri
 // confirmMajorVersionUpgrade explains what the upgrade does and asks before
 // it starts, unless --yes was given. The explanation goes to stderr for
 // json and custom output so stdout stays machine-readable.
-func confirmMajorVersionUpgrade(db *civogo.Database, plan *civogo.UpgradeDatabaseVersionResponse) bool {
+func confirmMajorVersionUpgrade(db *civogo.Database, plan *civogo.UpgradeDatabaseVersionResponse, at *time.Time) bool {
 	if common.DefaultYes {
 		return true
 	}
@@ -75,9 +91,38 @@ func confirmMajorVersionUpgrade(db *civogo.Database, plan *civogo.UpgradeDatabas
 	if common.OutputFormat != "human" {
 		w = os.Stderr
 	}
-	fmt.Fprintln(w, majorVersionUpgradeWarning(plan.FromVersion, plan.ToVersion))
+	fmt.Fprintln(w, majorVersionUpgradeWarning(plan.FromVersion, plan.ToVersion, at))
 	msg := fmt.Sprintf("upgrade %s from PostgreSQL %s to %s", utility.Green(db.Name), utility.Green(plan.FromVersion), utility.Green(plan.ToVersion))
+	if at != nil {
+		msg += " at " + utility.Green(formatUpgradeTime(at))
+	}
 	return utility.AskForConfirm(msg) == nil
+}
+
+// runCancelVersionUpgrade cancels the scheduled major version upgrade of a
+// database and exits non-zero when it cannot.
+func runCancelVersionUpgrade(client *civogo.Client, db *civogo.Database) {
+	if _, err := client.CancelDatabaseVersionUpgrade(db.ID); err != nil {
+		utility.Error("Failed to cancel the scheduled upgrade: %s", err)
+		os.Exit(1)
+	}
+	ow := utility.NewOutputWriterWithMap(map[string]string{"id": db.ID, "name": db.Name})
+	switch common.OutputFormat {
+	case "json":
+		ow.WriteSingleObjectJSON(common.PrettySet)
+	case "custom":
+		ow.WriteCustomOutput(common.OutputFields)
+	default:
+		fmt.Printf("The scheduled upgrade of %s is cancelled.\n", utility.Green(db.Name))
+	}
+}
+
+// formatUpgradeTime renders the start of a scheduled upgrade.
+func formatUpgradeTime(at *time.Time) string {
+	if at == nil {
+		return ""
+	}
+	return at.UTC().Format(time.RFC3339)
 }
 
 func writeVersionUpgrade(db *civogo.Database, result *civogo.UpgradeDatabaseVersionResponse) {
@@ -88,6 +133,7 @@ func writeVersionUpgrade(db *civogo.Database, result *civogo.UpgradeDatabaseVers
 		"to_version":   result.ToVersion,
 		"backup_name":  result.BackupName,
 		"started":      fmt.Sprintf("%t", result.Started),
+		"scheduled_at": formatUpgradeTime(result.ScheduledAt),
 	})
 	switch common.OutputFormat {
 	case "json":
@@ -103,6 +149,10 @@ func writeVersionUpgrade(db *civogo.Database, result *civogo.UpgradeDatabaseVers
 // The backup name is the one the API reports: it can carry a suffix when an
 // earlier attempt kept its backup, so the CLI never guesses it.
 func versionUpgradeSummary(name string, r *civogo.UpgradeDatabaseVersionResponse) string {
+	if r.ScheduledAt != nil {
+		return fmt.Sprintf("The upgrade of %s from PostgreSQL %s to %s starts at %s. Nothing changes until then; cancel it with civo db upgrade %s --cancel.",
+			utility.Green(name), utility.Green(r.FromVersion), utility.Green(r.ToVersion), utility.Green(formatUpgradeTime(r.ScheduledAt)), name)
+	}
 	if !r.Started {
 		return fmt.Sprintf("The upgrade of %s from PostgreSQL %s to %s did not start; check civo db show %s.",
 			utility.Green(name), utility.Green(r.FromVersion), utility.Green(r.ToVersion), name)
@@ -166,10 +216,16 @@ func versionUpgradeVerdict(name string, plan *civogo.UpgradeDatabaseVersionRespo
 
 // majorVersionUpgradeWarning spells out what the upgrade does before the
 // confirmation prompt.
-func majorVersionUpgradeWarning(from, to string) string {
+func majorVersionUpgradeWarning(from, to string, at *time.Time) string {
+	title := fmt.Sprintf("Upgrading from PostgreSQL %s to %s:", from, to)
+	backup := "  - a backup is taken first and kept; its name is shown once the upgrade starts"
+	if at != nil {
+		title = fmt.Sprintf("Upgrading from PostgreSQL %s to %s at %s; nothing changes until then, and the upgrade can be cancelled. Then:", from, to, formatUpgradeTime(at))
+		backup = "  - a backup is taken first and kept; civo db show reports its name"
+	}
 	return strings.Join([]string{
-		fmt.Sprintf("Upgrading from PostgreSQL %s to %s:", from, to),
-		"  - a backup is taken first and kept; its name is shown once the upgrade starts",
+		title,
+		backup,
 		"  - the database stops for a few minutes while its data is upgraded",
 		"  - replicas re-sync afterwards; until then there is no high availability or read-only endpoint",
 		fmt.Sprintf("  - point-in-time restore starts again from the first backup on PostgreSQL %s", to),
@@ -177,12 +233,17 @@ func majorVersionUpgradeWarning(from, to string) string {
 	}, "\n")
 }
 
-// formatVersionUpgrade summarises the latest major upgrade for civo db show.
+// formatVersionUpgrade summarises the latest major upgrade, or the one
+// scheduled, for civo db show.
 func formatVersionUpgrade(u *civogo.DatabaseVersionUpgrade) string {
 	if u == nil || u.Phase == "" {
 		return ""
 	}
-	out := fmt.Sprintf("%s (PostgreSQL %s to %s", u.Phase, u.FromVersion, u.TargetVersion)
+	out := u.Phase
+	if u.ScheduledAt != nil {
+		out += " for " + formatUpgradeTime(u.ScheduledAt)
+	}
+	out += fmt.Sprintf(" (PostgreSQL %s to %s", u.FromVersion, u.TargetVersion)
 	if u.BackupName != "" {
 		out += ", backup " + u.BackupName
 	}

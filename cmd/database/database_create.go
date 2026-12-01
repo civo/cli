@@ -153,7 +153,7 @@ var dbCreateCmd = &cobra.Command{
 				}
 			}
 			if !versionValid {
-				utility.Error("The provided software version is not available on this network. Check `civo db versions` for the region, and upgrade the databases on this network with `civo db upgrade` if it needs a newer engine.")
+				utility.Error("The provided software version is not available on this network. Check `civo db versions` for the region; a network with older databases may not offer the newest versions yet.")
 				os.Exit(1)
 			}
 		}
