@@ -42,10 +42,10 @@ func TestInvalidCustomOutputFields(t *testing.T) {
 	names := []string{"id", "hostname", "public_ip", "ID", "Hostname", "Public IP"}
 
 	tests := []struct {
-		name  string
+		name   string
 		fields string
-		names []string
-		want  []string
+		names  []string
+		want   []string
 	}{
 		{name: "empty fields", fields: "", names: names, want: nil},
 		{name: "whitespace fields", fields: "  ", names: names, want: nil},
@@ -56,9 +56,12 @@ func TestInvalidCustomOutputFields(t *testing.T) {
 		{name: "documented label template", fields: "ID: Hostname (Public IP)", names: names, want: nil},
 		{name: "label alone", fields: "ID", names: names, want: nil},
 		{name: "unknown single field", fields: "lefufu", names: names, want: []string{"lefufu"}},
-		{name: "unknown with commas", fields: "lefufu,bogus", names: names, want: []string{"lefufu,bogus"}},
-		{name: "mixed list still has a real key", fields: "id,lefufu,hostname", names: names, want: nil},
-		{name: "no available names", fields: "id", names: nil, want: []string{"id"}},
+		{name: "unknown with commas", fields: "lefufu,bogus", names: names, want: []string{"lefufu", "bogus"}},
+		{name: "mixed list reports only unknowns", fields: "id,lefufu,hostname", names: names, want: []string{"lefufu"}},
+		{name: "typo containing a key is rejected", fields: "idd", names: names, want: []string{"idd"}},
+		{name: "unrelated word containing a key is rejected", fields: "side", names: names, want: []string{"side"}},
+		// No rows → no keys/labels yet; skip validation (nothing would print).
+		{name: "no available names skips check", fields: "id", names: nil, want: nil},
 	}
 
 	for _, tt := range tests {

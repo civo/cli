@@ -11,6 +11,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/civo/cli/common"
 	"github.com/civo/cli/config"
@@ -233,23 +235,90 @@ func replaceNth(s, old, new string, n int) string {
 	return s
 }
 
-// InvalidCustomOutputFields reports fields that cannot be used with custom
-// output. An empty fields string is always valid. Documented -f values are
-// bare keys (id,name), labels (ID), or templates that embed either
-// ("ID: Name"), so we only reject values that contain none of the supplied
-// names — matching how WriteCustomOutput substitutes by substring.
+// fieldNameByte reports whether b can appear inside a bare field key
+// (ASCII letters, digits, underscore). Multi-word labels are matched whole
+// before falling back to collecting unknown tokens with this helper.
+func fieldNameByte(b byte) bool {
+	return b == '_' ||
+		(b >= 'a' && b <= 'z') ||
+		(b >= 'A' && b <= 'Z') ||
+		(b >= '0' && b <= '9')
+}
+
+// matchesKnownNameAt reports whether name is a whole token at offset i in s.
+// Boundaries ensure "id" does not match inside "idd".
+func matchesKnownNameAt(s string, i int, name string) bool {
+	if name == "" || i < 0 || i+len(name) > len(s) || s[i:i+len(name)] != name {
+		return false
+	}
+	if i > 0 {
+		prev, _ := utf8.DecodeLastRuneInString(s[:i])
+		if prev == '_' || unicode.IsLetter(prev) || unicode.IsDigit(prev) {
+			return false
+		}
+	}
+	end := i + len(name)
+	if end < len(s) {
+		next, _ := utf8.DecodeRuneInString(s[end:])
+		if next == '_' || unicode.IsLetter(next) || unicode.IsDigit(next) {
+			return false
+		}
+	}
+	return true
+}
+
+// InvalidCustomOutputFields reports unknown tokens in a custom -f template.
+// An empty fields string is always valid. When names is empty (no rows were
+// appended, so keys/labels are unknown), the check is skipped — there is
+// nothing to print anyway. Otherwise the template is scanned for known keys
+// and labels (longest first, whole-token matches) and every remaining
+// letter/digit/underscore token is reported as unknown.
 func InvalidCustomOutputFields(fields string, names []string) []string {
 	fields = strings.TrimSpace(fields)
-	if fields == "" {
+	if fields == "" || len(names) == 0 {
 		return nil
 	}
 
+	sorted := make([]string, 0, len(names))
 	for _, n := range names {
-		if n != "" && strings.Contains(fields, n) {
-			return nil
+		if n != "" {
+			sorted = append(sorted, n)
 		}
 	}
-	return []string{fields}
+	sort.Slice(sorted, func(i, j int) bool {
+		return len(sorted[i]) > len(sorted[j])
+	})
+
+	var unknown []string
+	seen := map[string]bool{}
+	i := 0
+	for i < len(fields) {
+		matched := false
+		for _, n := range sorted {
+			if matchesKnownNameAt(fields, i, n) {
+				i += len(n)
+				matched = true
+				break
+			}
+		}
+		if matched {
+			continue
+		}
+		if fieldNameByte(fields[i]) {
+			start := i
+			for i < len(fields) && fieldNameByte(fields[i]) {
+				i++
+			}
+			tok := fields[start:i]
+			if !seen[tok] {
+				seen[tok] = true
+				unknown = append(unknown, tok)
+			}
+			continue
+		}
+		i++
+	}
+	return unknown
 }
 
 // WriteCustomOutput prints one or multiple objects using custom formatting
@@ -267,7 +336,7 @@ func (ow *OutputWriter) WriteCustomOutput(fields string) {
 		if available == "" {
 			available = "(none)"
 		}
-		Error("unsupported --fields value %q; available fields: %s", strings.Join(missing, ", "), available)
+		Error("unsupported --fields: %s; available fields: %s", strings.Join(missing, ", "), available)
 		os.Exit(1)
 	}
 
