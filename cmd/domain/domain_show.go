@@ -46,13 +46,13 @@ Example: civo domain show DOMAIN -o custom -f "Name: Verified"`,
 		ow.AppendDataWithLabel("id", domain.ID, "ID")
 		ow.AppendDataWithLabel("name", domain.Name, "Name")
 		ow.AppendDataWithLabel("verified", utility.BoolToYesNo(domain.Verified), "Verified")
+		verifiedAt := ""
 		if domain.VerifiedAt != nil {
-			ow.AppendDataWithLabel("verified_at", domain.VerifiedAt.Format(time.RFC1123), "Verified At")
+			verifiedAt = domain.VerifiedAt.Format(time.RFC1123)
 		}
-		if !domain.Verified {
-			ow.AppendDataWithLabel("verification_record_name", domain.VerificationRecordName, "Verification Record Name")
-			ow.AppendDataWithLabel("verification_record_value", domain.VerificationRecordValue, "Verification Record Value")
-		}
+		ow.AppendDataWithLabel("verified_at", verifiedAt, "Verified At")
+		ow.AppendDataWithLabel("verification_record_name", domain.VerificationRecordName, "Verification Record Name")
+		ow.AppendDataWithLabel("verification_record_value", domain.VerificationRecordValue, "Verification Record Value")
 
 		switch common.OutputFormat {
 		case "json":

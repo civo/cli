@@ -36,6 +36,11 @@ Before you run this, publish the TXT record from "civo domain show" at your curr
 			os.Exit(1)
 		}
 
+		if !domain.Verified {
+			utility.Error("The domain %s is still pending. Publish this TXT record at your current DNS provider and try again:\nName:  %s\nValue: %s", domain.Name, domain.VerificationRecordName, domain.VerificationRecordValue)
+			os.Exit(1)
+		}
+
 		ow := utility.NewOutputWriterWithMap(map[string]string{
 			"id":       domain.ID,
 			"name":     domain.Name,

@@ -3,6 +3,7 @@ package domain
 import (
 	"fmt"
 	"os"
+	"time"
 
 	"github.com/civo/cli/common"
 	"github.com/civo/cli/config"
@@ -28,10 +29,15 @@ var domainCreateCmd = &cobra.Command{
 			os.Exit(1)
 		}
 
+		verifiedAt := ""
+		if domain.VerifiedAt != nil {
+			verifiedAt = domain.VerifiedAt.Format(time.RFC1123)
+		}
 		ow := utility.NewOutputWriterWithMap(map[string]string{
 			"id":                        domain.ID,
 			"name":                      domain.Name,
 			"verified":                  utility.BoolToYesNo(domain.Verified),
+			"verified_at":               verifiedAt,
 			"verification_record_name":  domain.VerificationRecordName,
 			"verification_record_value": domain.VerificationRecordValue,
 		})
