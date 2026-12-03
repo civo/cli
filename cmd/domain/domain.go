@@ -38,6 +38,8 @@ func init() {
 	DomainCmd.AddCommand(domainListCmd)
 	DomainCmd.AddCommand(domainCreateCmd)
 	DomainCmd.AddCommand(domainRemoveCmd)
+	DomainCmd.AddCommand(domainShowCmd)
+	DomainCmd.AddCommand(domainVerifyCmd)
 
 	// Domains record cmd
 	DomainCmd.AddCommand(domainRecordCmd)

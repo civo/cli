@@ -1434,16 +1434,35 @@ We don't offer registration of domains names, this is purely for hosting the DNS
 
 #### Set Up a New Domain
 
-Any user can add a domain name (that has been registered elsewhere) to be managed by Civo.com. You should adjust the nameservers of your domain (through your registrar) to point to `ns0.civo.com` and `ns1.civo.com`.
+Any user can add a domain name (that has been registered elsewhere) to be managed by Civo.com. A new domain is pending until you verify that you own it. Civo does not serve the records of a pending domain.
 
 The command to set up a new domain is `civo domain create domainname`:
 
 ```sh
 $ civo domain create civoclidemo.xyz
 Created a domain called civoclidemo.xyz with ID 418181b2-fcd2-46a2-ba7f-c843c331e79b
+The domain is pending verification. Its records are not served until it is verified.
+To verify it, publish this TXT record at your current DNS provider:
+Name:  _civo-challenge.civoclidemo.xyz
+Value: civo-domain-verification=0123456789abcdef
+Then run: civo domain verify civoclidemo.xyz
+After it is verified, point your domain registrar to Civo nameservers:
+ns0.civo.com
+ns1.civo.com
 ```
 
-You can then proceed to add DNS records to this domain.
+You can add DNS records to the domain while it is pending. Civo serves them after the domain is verified.
+
+#### Verify a Domain
+
+Publish the TXT record from `civo domain create` (or `civo domain show`) at your current DNS provider, then call `civo domain verify domainname`:
+
+```sh
+$ civo domain verify civoclidemo.xyz
+The domain civoclidemo.xyz (418181b2-fcd2-46a2-ba7f-c843c331e79b) is verified
+```
+
+After the domain is verified, adjust the nameservers of your domain (through your registrar) to point to `ns0.civo.com` and `ns1.civo.com`.
 
 #### List Domain Names
 
@@ -1451,11 +1470,22 @@ To see your created domains, call `civo domain list`:
 
 ```sh
 $ civo domain list
-+--------------------------------------+-----------------+
-| ID                                   | Name            |
-+--------------------------------------+-----------------+
-| 418181b2-fcd2-46a2-ba7f-c843c331e79b | civoclidemo.xyz |
-+--------------------------------------+-----------------+
++--------------------------------------+-----------------+----------+
+| ID                                   | Name            | Verified |
++--------------------------------------+-----------------+----------+
+| 418181b2-fcd2-46a2-ba7f-c843c331e79b | civoclidemo.xyz | No       |
++--------------------------------------+-----------------+----------+
+```
+
+To see a single domain, including the TXT record to publish while it is pending, call `civo domain show domainname`:
+
+```sh
+$ civo domain show civoclidemo.xyz
+                       ID : 418181b2-fcd2-46a2-ba7f-c843c331e79b
+                     Name : civoclidemo.xyz
+                 Verified : No
+ Verification Record Name : _civo-challenge.civoclidemo.xyz
+Verification Record Value : civo-domain-verification=0123456789abcdef
 ```
 
 #### Deleting a Domain
