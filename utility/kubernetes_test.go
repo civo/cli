@@ -23,7 +23,8 @@ func TestResolveKubeConfigWritePath(t *testing.T) {
 		{name: "default when empty", explicit: "", env: "", want: defaultPath},
 		{name: "explicit wins", explicit: filepath.Join("tmp", "k"), env: first + sep + second, want: filepath.Join("tmp", "k")},
 		{name: "first of multipath env", env: first + sep + second, want: first},
-		{name: "explicit multipath uses first", explicit: first + sep + second, want: first},
+		// --local-path is a single file; do not SplitList (would truncate ":" on Unix).
+		{name: "explicit path with list separator kept as-is", explicit: first + sep + second, want: first + sep + second},
 		{name: "skips empty env segments", env: sep + first, want: first},
 	}
 

@@ -20,18 +20,14 @@ func DefaultKubeConfigPath() (string, error) {
 }
 
 // ResolveKubeConfigWritePath picks a single file path to write or merge into.
-// kubectl's KUBECONFIG may list several files (colon-separated on Unix,
-// semicolon-separated on Windows); writes go to the first entry. An explicit
-// path from --local-path / -p wins. Falls back to defaultPath (usually
-// ~/.kube/config).
+// An explicit path from --local-path / -p is used as-is (it is one file, not a
+// KUBECONFIG list — SplitList would wrongly truncate paths containing ":" on
+// Unix). Otherwise kubectl's $KUBECONFIG may list several files
+// (colon-separated on Unix, semicolon-separated on Windows); writes go to the
+// first non-empty entry. Falls back to defaultPath (usually ~/.kube/config).
 func ResolveKubeConfigWritePath(explicit, kubeconfigEnv, defaultPath string) string {
 	if explicit != "" {
-		parts := filepath.SplitList(explicit)
-		for _, p := range parts {
-			if p != "" {
-				return p
-			}
-		}
+		return explicit
 	}
 	if kubeconfigEnv != "" {
 		parts := filepath.SplitList(kubeconfigEnv)
