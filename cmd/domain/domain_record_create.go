@@ -81,7 +81,7 @@ var domainRecordCreateCmd = &cobra.Command{
 		case "json":
 			ow.WriteSingleObjectJSON(common.PrettySet)
 		case "custom":
-			ow.WriteCustomOutput(common.OutputFields)
+			ow.SkipCustomFieldsExit().WriteCustomOutput(common.OutputFields)
 		default:
 			fmt.Printf("Created %s record %s for %s with a TTL of %s seconds and with a priority of %s with ID %s", utility.Green(string(record.Type)), utility.Green(record.Name), utility.Green(domain.Name), utility.Green(strconv.Itoa(record.TTL)), utility.Green(strconv.Itoa(record.Priority)), utility.Green(record.ID))
 		}

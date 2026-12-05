@@ -49,7 +49,7 @@ var apikeyRemoveCmd = &cobra.Command{
 				case "json":
 					ow.WriteSingleObjectJSON(common.PrettySet)
 				case "custom":
-					ow.WriteCustomOutput(common.OutputFields)
+					ow.SkipCustomFieldsExit().WriteCustomOutput(common.OutputFields)
 				default:
 					fmt.Printf("Removed the API Key %s\n", utility.Green(index))
 				}

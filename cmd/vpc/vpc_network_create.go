@@ -70,7 +70,7 @@ var vpcNetworkCreateCmd = &cobra.Command{
 		case "json":
 			ow.WriteSingleObjectJSON(common.PrettySet)
 		case "custom":
-			ow.WriteCustomOutput(common.OutputFields)
+			ow.SkipCustomFieldsExit().WriteCustomOutput(common.OutputFields)
 		default:
 			fmt.Printf("Created a VPC network called %s with ID %s\n", utility.Green(network.Label), utility.Green(network.ID))
 		}

@@ -70,7 +70,7 @@ civo ip assign <ip id> --instance <instance ID>`,
 		case "json":
 			ow.WriteSingleObjectJSON(common.PrettySet)
 		case "custom":
-			ow.WriteCustomOutput(common.OutputFields)
+			ow.SkipCustomFieldsExit().WriteCustomOutput(common.OutputFields)
 		default:
 			fmt.Printf("Assigned IP %s to instance %s\n", utility.Green(ip.Name), utility.Green(instance.Hostname))
 		}

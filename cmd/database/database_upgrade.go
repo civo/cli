@@ -113,7 +113,7 @@ func writeUpgrade(db *civogo.Database, u *civogo.DatabaseUpgrade) {
 	case "json":
 		ow.WriteSingleObjectJSON(common.PrettySet)
 	case "custom":
-		ow.WriteCustomOutput(common.OutputFields)
+		ow.SkipCustomFieldsExit().WriteCustomOutput(common.OutputFields)
 	default:
 		if u.Started {
 			fmt.Printf("Upgrading the engine from %s to %s for %s. Each database restarts during the upgrade; follow progress with civo db show.\n",

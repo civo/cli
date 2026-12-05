@@ -56,7 +56,7 @@ civo ip rename "1234-68gyd-8knw9" new-keys`,
 		case "json":
 			ow.WriteSingleObjectJSON(common.PrettySet)
 		case "custom":
-			ow.WriteCustomOutput(common.OutputFields)
+			ow.SkipCustomFieldsExit().WriteCustomOutput(common.OutputFields)
 		default:
 			ow.WriteTable()
 		}
