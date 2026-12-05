@@ -56,7 +56,7 @@ var vpcIPUnassignCmd = &cobra.Command{
 			case "json":
 				ow.WriteSingleObjectJSON(common.PrettySet)
 			case "custom":
-				ow.WriteCustomOutput(common.OutputFields)
+				ow.SkipCustomFieldsExit().WriteCustomOutput(common.OutputFields)
 			default:
 				fmt.Printf("Unassigned VPC IP %s from Civo resource\n", utility.Green(ip.Name))
 			}

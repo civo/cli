@@ -42,7 +42,7 @@ var diskImageDeleteCmd = &cobra.Command{
 		case "json":
 			ow.WriteMultipleObjectsJSON(common.PrettySet)
 		case "custom":
-			ow.WriteCustomOutput(common.OutputFields)
+			ow.SkipCustomFieldsExit().WriteCustomOutput(common.OutputFields)
 		default:
 			ow.WriteTable()
 		}

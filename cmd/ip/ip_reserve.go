@@ -49,7 +49,7 @@ civo ip reserve -n "server-1"`,
 		case "json":
 			ow.WriteSingleObjectJSON(common.PrettySet)
 		case "custom":
-			ow.WriteCustomOutput(common.OutputFields)
+			ow.SkipCustomFieldsExit().WriteCustomOutput(common.OutputFields)
 		default:
 			if name != "" {
 				fmt.Printf("Reserved IP called %s with ID %s\n", utility.Green(name), utility.Green(ip.ID))

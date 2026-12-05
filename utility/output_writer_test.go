@@ -38,7 +38,7 @@ func ExampleOutputWriter_WriteCustomOutput() {
 }
 
 func TestInvalidCustomOutputFields(t *testing.T) {
-	// keys + labels as WriteCustomOutput passes them (instance ls style)
+	keys := []string{"id", "hostname", "public_ip"}
 	names := []string{"id", "hostname", "public_ip", "ID", "Hostname", "Public IP"}
 
 	tests := []struct {
@@ -55,13 +55,18 @@ func TestInvalidCustomOutputFields(t *testing.T) {
 		{name: "documented key template", fields: "id: hostname", names: names, want: nil},
 		{name: "documented label template", fields: "ID: Hostname (Public IP)", names: names, want: nil},
 		{name: "label alone", fields: "ID", names: names, want: nil},
+		{name: "literal words in template", fields: "hostname is at public_ip", names: names, want: nil},
+		{name: "tab escape between keys", fields: `id\thostname`, names: names, want: nil},
+		{name: "newline escape between keys", fields: `id\nhostname`, names: names, want: nil},
 		{name: "unknown single field", fields: "lefufu", names: names, want: []string{"lefufu"}},
-		{name: "unknown with commas", fields: "lefufu,bogus", names: names, want: []string{"lefufu", "bogus"}},
-		{name: "mixed list reports only unknowns", fields: "id,lefufu,hostname", names: names, want: []string{"lefufu"}},
+		{name: "unknown with commas", fields: "lefufu,bogus", names: names, want: []string{"lefufu,bogus"}},
+		// At least one known key/label → valid (lefufu remains literal template text).
+		{name: "mixed list with a real key", fields: "id,lefufu,hostname", names: names, want: nil},
 		{name: "typo containing a key is rejected", fields: "idd", names: names, want: []string{"idd"}},
 		{name: "unrelated word containing a key is rejected", fields: "side", names: names, want: []string{"side"}},
-		// No rows → no keys/labels yet; skip validation (nothing would print).
+		// No rows → no names yet; skip validation (nothing would print).
 		{name: "no available names skips check", fields: "id", names: nil, want: nil},
+		{name: "keys-only still works", fields: "id: hostname", names: keys, want: nil},
 	}
 
 	for _, tt := range tests {
@@ -71,5 +76,37 @@ func TestInvalidCustomOutputFields(t *testing.T) {
 				t.Errorf("InvalidCustomOutputFields(%q, %v) = %v, want %v", tt.fields, tt.names, got, tt.want)
 			}
 		})
+	}
+}
+
+func TestWriteCustomOutputSubstitutesLabels(t *testing.T) {
+	ow := NewOutputWriter()
+	ow.StartLine()
+	ow.AppendDataWithLabel("id", "abc", "ID")
+	ow.AppendDataWithLabel("public_ip", "1.2.3.4", "Public IP")
+
+	names := append(append([]string{}, ow.Keys...), ow.Labels...)
+	if missing := InvalidCustomOutputFields("ID: Public IP", names); missing != nil {
+		t.Fatalf("label template should validate: %v", missing)
+	}
+
+	ow2 := NewOutputWriter()
+	ow2.StartLine()
+	ow2.AppendDataWithLabel("id", "abc", "ID")
+	ow2.AppendDataWithLabel("public_ip", "1.2.3.4", "Public IP")
+	ow2.SkipCustomFieldsExit().WriteCustomOutput("ID -> Public IP (id)")
+	if ow2.customFieldsInvalid {
+		t.Fatal("expected template with keys+labels to be accepted")
+	}
+}
+
+func TestReplaceNthWholeToken(t *testing.T) {
+	got := replaceNthWholeToken("id middlename", "name", "X", 1)
+	if got != "id middlename" {
+		t.Fatalf("literal middlename should not change, got %q", got)
+	}
+	got = replaceNthWholeToken("id name", "name", "X", 1)
+	if got != "id X" {
+		t.Fatalf("whole token name should replace, got %q", got)
 	}
 }

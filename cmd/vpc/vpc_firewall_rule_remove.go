@@ -96,7 +96,7 @@ var vpcFirewallRuleRemoveCmd = &cobra.Command{
 					ow.WriteMultipleObjectsJSON(common.PrettySet)
 				}
 			case "custom":
-				ow.WriteCustomOutput(common.OutputFields)
+				ow.SkipCustomFieldsExit().WriteCustomOutput(common.OutputFields)
 			default:
 				fmt.Printf("The VPC firewall %s (%s) %s been deleted\n",
 					pluralize.Pluralize(len(vpcFirewallRuleResourceList), "rule"),

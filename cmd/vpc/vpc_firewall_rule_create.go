@@ -93,7 +93,7 @@ var vpcFirewallRuleCreateCmd = &cobra.Command{
 		case "json":
 			ow.WriteSingleObjectJSON(common.PrettySet)
 		case "custom":
-			ow.WriteCustomOutput(common.OutputFields)
+			ow.SkipCustomFieldsExit().WriteCustomOutput(common.OutputFields)
 		default:
 			if rule.Label == "" {
 				fmt.Printf("Created a VPC firewall rule to %s, %s access to port %s %s %s with ID %s\n",
