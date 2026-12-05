@@ -77,7 +77,7 @@ func init() {
 	_ = kubernetesConfigCmd.Flags().MarkDeprecated("switch", "this flag is deprecated, KUBECONFIG is automatically switched to the newly created cluster config if the --save flag is set")
 	_ = kubernetesConfigCmd.Flags().MarkHidden("switch")
 	kubernetesConfigCmd.Flags().BoolVarP(&overwriteConfig, "overwrite", "w", false, "overwrite the kubeconfig file")
-	kubernetesConfigCmd.Flags().StringVarP(&localPathConfig, "local-path", "p", "", "local path to save the kubeconfig file (defaults to the first path in $KUBECONFIG, or ~/.kube/config). Do not use --config; that flag selects the Civo CLI config file")
+	kubernetesConfigCmd.Flags().StringVarP(&localPathConfig, "local-path", "p", "", "local path to save the kubeconfig file (defaults to the first path in $KUBECONFIG when set — including a single-file value — otherwise ~/.kube/config). Do not use --config; that flag selects the Civo CLI config file")
 
 	kubernetesCreateCmd.Flags().StringVarP(&targetNodesSize, "size", "s", "g4s.kube.medium", "the size of nodes to create. You can list available kubernetes sizes by `civo size list -s kubernetes`")
 	kubernetesCreateCmd.Flags().StringVarP(&networkID, "network", "t", "default", "the name of the network to use in the creation")

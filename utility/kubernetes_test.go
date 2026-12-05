@@ -38,6 +38,82 @@ func TestResolveKubeConfigWritePath(t *testing.T) {
 	}
 }
 
+func TestKubeConfigWritePath(t *testing.T) {
+	sep := string(filepath.ListSeparator)
+	explicit := filepath.Join("tmp", "explicit-kubeconfig")
+	first := filepath.Join("tmp", "kube-a")
+	second := filepath.Join("tmp", "kube-b")
+
+	t.Run("explicit wins over KUBECONFIG", func(t *testing.T) {
+		t.Setenv("KUBECONFIG", first+sep+second)
+		got, err := KubeConfigWritePath(explicit)
+		if err != nil {
+			t.Fatalf("KubeConfigWritePath: %v", err)
+		}
+		if got != explicit {
+			t.Fatalf("got %q, want %q", got, explicit)
+		}
+	})
+
+	t.Run("first of multipath KUBECONFIG", func(t *testing.T) {
+		t.Setenv("KUBECONFIG", first+sep+second)
+		got, err := KubeConfigWritePath("")
+		if err != nil {
+			t.Fatalf("KubeConfigWritePath: %v", err)
+		}
+		if got != first {
+			t.Fatalf("got %q, want %q", got, first)
+		}
+	})
+
+	t.Run("falls back to ~/.kube/config", func(t *testing.T) {
+		t.Setenv("KUBECONFIG", "")
+		want, err := DefaultKubeConfigPath()
+		if err != nil {
+			t.Fatalf("DefaultKubeConfigPath: %v", err)
+		}
+		got, err := KubeConfigWritePath("")
+		if err != nil {
+			t.Fatalf("KubeConfigWritePath: %v", err)
+		}
+		if got != want {
+			t.Fatalf("got %q, want %q", got, want)
+		}
+	})
+
+	t.Run("explicit path with list separator kept as-is", func(t *testing.T) {
+		t.Setenv("KUBECONFIG", "")
+		pathWithSep := first + sep + second
+		got, err := KubeConfigWritePath(pathWithSep)
+		if err != nil {
+			t.Fatalf("KubeConfigWritePath: %v", err)
+		}
+		if got != pathWithSep {
+			t.Fatalf("got %q, want %q", got, pathWithSep)
+		}
+	})
+}
+
+func TestKubeConfigEnvContains(t *testing.T) {
+	sep := string(filepath.ListSeparator)
+	first := filepath.Join("tmp", "kube-a")
+	second := filepath.Join("tmp", "kube-b")
+	env := first + sep + second
+
+	if !KubeConfigEnvContains(first, env) {
+		t.Fatalf("expected %q to be in %q", first, env)
+	}
+	if !KubeConfigEnvContains(second, env) {
+		t.Fatalf("expected %q to be in %q", second, env)
+	}
+	if KubeConfigEnvContains(filepath.Join("tmp", "other"), env) {
+		t.Fatalf("did not expect unrelated path to match")
+	}
+	if KubeConfigEnvContains(first, "") {
+		t.Fatalf("empty env should not contain paths")
+	}
+}
+
 func TestRemoveApplicationFromInstalledListSimpleName(t *testing.T) {
 	current := []civogo.KubernetesInstalledApplication{
 		{

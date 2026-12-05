@@ -33,12 +33,11 @@ var kubernetesUpdateKubeconfigCmd = &cobra.Command{
 			os.Exit(1)
 		}
 
-		defaultKube, homeErr := utility.DefaultKubeConfigPath()
+		kubeconfigWritePath, homeErr := utility.KubeConfigWritePath(localPathConfig)
 		if homeErr != nil {
 			utility.Error("%s", homeErr)
 			os.Exit(1)
 		}
-		kubeconfigWritePath := utility.ResolveKubeConfigWritePath(localPathConfig, os.Getenv("KUBECONFIG"), defaultKube)
 
 		err = utility.ObtainKubeConfig(kubeconfigWritePath, cluster.KubeConfig, true, true, cluster.Name)
 		if err != nil {

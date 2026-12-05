@@ -40,6 +40,31 @@ func ResolveKubeConfigWritePath(explicit, kubeconfigEnv, defaultPath string) str
 	return defaultPath
 }
 
+// KubeConfigWritePath resolves where kubeconfig should be written for --save /
+// update-kubeconfig. explicit is --local-path / -p (a single file). When empty,
+// uses the first entry of $KUBECONFIG, then ~/.kube/config.
+func KubeConfigWritePath(explicit string) (string, error) {
+	defaultPath, err := DefaultKubeConfigPath()
+	if err != nil {
+		return "", err
+	}
+	return ResolveKubeConfigWritePath(explicit, os.Getenv("KUBECONFIG"), defaultPath), nil
+}
+
+// KubeConfigEnvContains reports whether path is one of the entries listed in
+// kubeconfigEnv ($KUBECONFIG). Used to warn before overwriting those files.
+func KubeConfigEnvContains(path, kubeconfigEnv string) bool {
+	if path == "" || kubeconfigEnv == "" {
+		return false
+	}
+	for _, p := range filepath.SplitList(kubeconfigEnv) {
+		if p != "" && p == path {
+			return true
+		}
+	}
+	return false
+}
+
 // ObtainKubeConfig is the function to get the kubeconfig from the cluster
 // and save to the file or merge with the existing one
 func ObtainKubeConfig(KubeconfigFilename string, civoConfig string, merge bool, switchContext bool, clusterName string) error {
@@ -137,6 +162,14 @@ func writeConfig(path string, data []byte, suppressMessage bool, mergeConfigs bo
 
 	// we check if the .kube dir is present
 	checkKubeDir()
+
+	// $KUBECONFIG (or --local-path) may point at a file whose parent directory
+	// does not exist yet; create it before writing.
+	if dir := filepath.Dir(path); dir != "" && dir != "." {
+		if mkdirErr := os.MkdirAll(dir, 0700); mkdirErr != nil {
+			return mkdirErr
+		}
+	}
 
 	var _, err = os.Stat(path)
 

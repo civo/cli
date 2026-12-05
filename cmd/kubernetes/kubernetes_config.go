@@ -26,7 +26,7 @@ Notes:
 * By default, when --save is specified, we will merge your kubeconfig (unless --overwrite is specified).
 * To auto-switch to new kubeconfig, --switch is required. Without it, your active context will remain unchanged.
 * When --overwrite is specified, --switch is not required. Your context will be updated automatically.
-* If $KUBECONFIG lists multiple files, --save writes to the first path (kubectl convention). Use --local-path / -p to pick a file.
+* If $KUBECONFIG is set (single file or multipath), --save writes to the first path (kubectl convention) instead of always using ~/.kube/config. Use --local-path / -p to pick a file.
 * Do not pass --config for the kubeconfig path; --config selects the Civo CLI config (~/.civo.json).
 `
 
@@ -71,17 +71,17 @@ If you wish to use a custom format, the available fields are:
 		}
 
 		if saveConfig {
-			defaultKubeConfigPath, pathErr := utility.DefaultKubeConfigPath()
+			kubeconfigWritePath, pathErr := utility.KubeConfigWritePath(localPathConfig)
 			if pathErr != nil {
 				utility.Error("%s", pathErr)
 				os.Exit(1)
 			}
-			kubeconfigWritePath := utility.ResolveKubeConfigWritePath(localPathConfig, os.Getenv("KUBECONFIG"), defaultKubeConfigPath)
 
 			if overwriteConfig {
-				// overwrite and save
-				if localPathConfig == "" && os.Getenv("KUBECONFIG") != "" {
-					utility.Warning("Your $KUBECONFIG is set to %s; overwriting the first path (%s).", os.Getenv("KUBECONFIG"), kubeconfigWritePath)
+				// Warn whenever we would overwrite a file listed in $KUBECONFIG
+				// (including --save --overwrite -p that points at one of those entries).
+				if utility.KubeConfigEnvContains(kubeconfigWritePath, os.Getenv("KUBECONFIG")) {
+					utility.Warning("Your $KUBECONFIG is set to %s; overwriting %s.", os.Getenv("KUBECONFIG"), kubeconfigWritePath)
 				}
 				if utility.UserConfirmedOverwrite("kubernetes config", common.DefaultYes) {
 					err := utility.ObtainKubeConfig(kubeconfigWritePath, kube.KubeConfig, false, switchConfig, kube.Name)
