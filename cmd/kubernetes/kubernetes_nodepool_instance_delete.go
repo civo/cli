@@ -73,7 +73,7 @@ var kubernetesNodePoolInstanceDeleteCmd = &cobra.Command{
 			case "json":
 				ow.WriteSingleObjectJSON(common.PrettySet)
 			case "custom":
-				ow.WriteCustomOutput(common.OutputFields)
+				ow.SkipCustomFieldsExit().WriteCustomOutput(common.OutputFields)
 			default:
 				fmt.Printf("Instance %s has been deleted from node pool %s in cluster %s\n", instanceID, nodePoolID, kubernetesFindCluster.Name)
 			}

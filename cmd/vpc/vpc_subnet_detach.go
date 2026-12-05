@@ -53,7 +53,7 @@ var vpcSubnetDetachCmd = &cobra.Command{
 		case "json":
 			ow.WriteSingleObjectJSON(common.PrettySet)
 		case "custom":
-			ow.WriteCustomOutput(common.OutputFields)
+			ow.SkipCustomFieldsExit().WriteCustomOutput(common.OutputFields)
 		default:
 			fmt.Printf("Detached VPC subnet %s from instance\n", utility.Green(subnet.Name))
 		}

@@ -90,7 +90,7 @@ civo vpc loadbalancer create my-lb --network my-network --backend "10.0.0.1:80:8
 		case "json":
 			ow.WriteSingleObjectJSON(common.PrettySet)
 		case "custom":
-			ow.WriteCustomOutput(common.OutputFields)
+			ow.SkipCustomFieldsExit().WriteCustomOutput(common.OutputFields)
 		default:
 			fmt.Printf("Created a VPC load balancer called %s with ID %s\n", utility.Green(lb.Name), utility.Green(lb.ID))
 		}

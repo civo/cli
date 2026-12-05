@@ -141,7 +141,7 @@ var objectStoreCreateCmd = &cobra.Command{
 		case "json":
 			ow.WriteSingleObjectJSON(common.PrettySet)
 		case "custom":
-			ow.WriteCustomOutput(common.OutputFields)
+			ow.SkipCustomFieldsExit().WriteCustomOutput(common.OutputFields)
 		default:
 			if waitOS {
 				fmt.Printf("Created Object Store %s in %s in %s\n", utility.Green(objectStore.Name), utility.Green(client.Region), executionTime)

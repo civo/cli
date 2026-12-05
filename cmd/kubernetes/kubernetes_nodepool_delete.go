@@ -86,7 +86,7 @@ var kubernetesNodePoolDeleteCmd = &cobra.Command{
 				ow.WriteMultipleObjectsJSON(common.PrettySet)
 			}
 		case "custom":
-			ow.WriteCustomOutput(common.OutputFields)
+			ow.SkipCustomFieldsExit().WriteCustomOutput(common.OutputFields)
 		default:
 			fmt.Printf("The node %s (%s) %s been deleted from the cluster (%s)\n",
 				pluralize.Pluralize(len(deleted), "pool"),

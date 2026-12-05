@@ -89,7 +89,7 @@ If you wish to use a custom format, the available fields are:
 			if common.OutputFormat == "json" {
 				ow.WriteSingleObjectJSON(common.PrettySet)
 			} else {
-				ow.WriteCustomOutput(common.OutputFields)
+				ow.SkipCustomFieldsExit().WriteCustomOutput(common.OutputFields)
 			}
 		}
 	},

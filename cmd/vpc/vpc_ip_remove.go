@@ -57,7 +57,7 @@ var vpcIPRemoveCmd = &cobra.Command{
 			case "json":
 				ow.WriteSingleObjectJSON(common.PrettySet)
 			case "custom":
-				ow.WriteCustomOutput(common.OutputFields)
+				ow.SkipCustomFieldsExit().WriteCustomOutput(common.OutputFields)
 			default:
 				fmt.Printf("VPC IP called %s with ID %s was deleted\n", utility.Green(ip.Name), utility.Green(ip.ID))
 			}

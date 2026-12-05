@@ -61,7 +61,7 @@ var objectStoreCredentialUpdateCmd = &cobra.Command{
 		case "json":
 			ow.WriteSingleObjectJSON(common.PrettySet)
 		case "custom":
-			ow.WriteCustomOutput(common.OutputFields)
+			ow.SkipCustomFieldsExit().WriteCustomOutput(common.OutputFields)
 		default:
 			fmt.Printf("The Object Store Credential with ID %s is updated\n", utility.Green(cred.ID))
 			os.Exit(0)

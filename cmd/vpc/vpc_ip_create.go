@@ -50,7 +50,7 @@ civo vpc ip reserve --name "my-ip"`,
 		case "json":
 			ow.WriteSingleObjectJSON(common.PrettySet)
 		case "custom":
-			ow.WriteCustomOutput(common.OutputFields)
+			ow.SkipCustomFieldsExit().WriteCustomOutput(common.OutputFields)
 		default:
 			if vpcIPName != "" {
 				fmt.Printf("Reserved VPC IP called %s with ID %s\n", utility.Green(vpcIPName), utility.Green(ip.ID))

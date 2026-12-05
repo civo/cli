@@ -76,7 +76,7 @@ If you wish to use a custom format, the available fields are:
 		case "json":
 			ow.WriteSingleObjectJSON(common.PrettySet)
 		case "custom":
-			ow.WriteCustomOutput(common.OutputFields)
+			ow.SkipCustomFieldsExit().WriteCustomOutput(common.OutputFields)
 		default:
 			if common.OutputFormat == common.OutputFormatHuman {
 				fmt.Printf("The resource snapshot %s (%s) has been updated\n", utility.Green(updatedSnapshot.Name), updatedSnapshot.ID)

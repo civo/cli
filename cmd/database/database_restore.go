@@ -72,7 +72,7 @@ civo db restore <DATABASE-NAME/ID> --name <RESTORE-NAME> --target-time 2026-10-2
 			case "json":
 				ow.WriteSingleObjectJSON(common.PrettySet)
 			case "custom":
-				ow.WriteCustomOutput(common.OutputFields)
+				ow.SkipCustomFieldsExit().WriteCustomOutput(common.OutputFields)
 			default:
 				fmt.Printf("Restoring database %s from from backup %s\n", utility.Green(db.Name), utility.Green(backup))
 			}
@@ -116,7 +116,7 @@ func restoreToPointInTime(client *civogo.Client, db *civogo.Database) {
 	case "json":
 		ow.WriteSingleObjectJSON(common.PrettySet)
 	case "custom":
-		ow.WriteCustomOutput(common.OutputFields)
+		ow.SkipCustomFieldsExit().WriteCustomOutput(common.OutputFields)
 	default:
 		fmt.Printf("Restoring database %s to its state at %s. Data written after that moment is lost.\n", utility.Green(db.Name), utility.Green(point))
 	}

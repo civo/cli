@@ -60,7 +60,7 @@ var snapshotCreateCmd = &cobra.Command{
 		case "json":
 			ow.WriteSingleObjectJSON(common.PrettySet)
 		case "custom":
-			ow.WriteCustomOutput(common.OutputFields)
+			ow.SkipCustomFieldsExit().WriteCustomOutput(common.OutputFields)
 		default:
 			ow.WriteKeyValues()
 		}
@@ -191,7 +191,7 @@ var snapshotUpdateCmd = &cobra.Command{
 		case "json":
 			ow.WriteSingleObjectJSON(common.PrettySet)
 		case "custom":
-			ow.WriteCustomOutput(common.OutputFields)
+			ow.SkipCustomFieldsExit().WriteCustomOutput(common.OutputFields)
 		default:
 			ow.WriteKeyValues()
 		}
@@ -286,7 +286,7 @@ var snapshotRestoreCmd = &cobra.Command{
 		case "json":
 			ow.WriteSingleObjectJSON(common.PrettySet)
 		case "custom":
-			ow.WriteCustomOutput(common.OutputFields)
+			ow.SkipCustomFieldsExit().WriteCustomOutput(common.OutputFields)
 		default:
 			// Print a success message before the key-value output for default format
 			fmt.Printf("The instance %s has been restored from snapshot %s. Details:\n", utility.Green(args[0]), utility.Green(args[1]))

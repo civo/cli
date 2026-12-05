@@ -65,7 +65,7 @@ var snapshotScheduleCreateCmd = &cobra.Command{
 		case "json":
 			ow.WriteSingleObjectJSON(common.PrettySet)
 		case "custom":
-			ow.WriteCustomOutput(common.OutputFields)
+			ow.SkipCustomFieldsExit().WriteCustomOutput(common.OutputFields)
 		default:
 			fmt.Printf("Created snapshot schedule %s with ID %s\n", utility.Green(schedule.Name), utility.Green(schedule.ID))
 		}

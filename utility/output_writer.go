@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -19,18 +18,6 @@ import (
 
 	"github.com/olekukonko/tablewriter"
 )
-
-type byLen []string
-
-func (a byLen) Len() int {
-	return len(a)
-}
-func (a byLen) Less(i, j int) bool {
-	return len(a[i]) > len(a[j])
-}
-func (a byLen) Swap(i, j int) {
-	a[i], a[j] = a[j], a[i]
-}
 
 // OutputWriter is for printing structured data in various
 // tabular formats
@@ -50,6 +37,12 @@ type OutputWriter struct {
 	Labels     []string
 	Values     [][]string
 	TempValues []string
+	// customFieldsInvalid is set when WriteCustomOutput rejects --fields.
+	customFieldsInvalid bool
+	// skipCustomFieldsExit suppresses os.Exit(1) after a bad --fields value.
+	// Mutation commands set this so a successful API write is not followed by
+	// a non-zero exit that would make retries duplicate resources.
+	skipCustomFieldsExit bool
 }
 
 // NewOutputWriter builds a new OutputWriter
@@ -218,31 +211,26 @@ func (ow *OutputWriter) WriteTable() {
 	table.Render()
 }
 
-// Replace the nth occurrence of old in s by new.
-func replaceNth(s, old, new string, n int) string {
-	i := 0
-	for m := 1; m <= n; m++ {
-		x := strings.Index(s[i:], old)
-		if x < 0 {
-			break
+// replaceNthWholeToken replaces the nth whole-token occurrence of old in s by
+// new (same boundaries as matchesKnownNameAt), so literal text like
+// "middlename" is not rewritten when substituting the field "name".
+func replaceNthWholeToken(s, old, new string, n int) string {
+	if old == "" || n <= 0 {
+		return s
+	}
+	count := 0
+	for i := 0; i+len(old) <= len(s); {
+		if matchesKnownNameAt(s, i, old) {
+			count++
+			if count == n {
+				return s[:i] + new + s[i+len(old):]
+			}
+			i += len(old)
+			continue
 		}
-		i += x
-		if m == n {
-			return s[:i] + new + s[i+len(old):]
-		}
-		i += len(old)
+		i++
 	}
 	return s
-}
-
-// fieldNameByte reports whether b can appear inside a bare field key
-// (ASCII letters, digits, underscore). Multi-word labels are matched whole
-// before falling back to collecting unknown tokens with this helper.
-func fieldNameByte(b byte) bool {
-	return b == '_' ||
-		(b >= 'a' && b <= 'z') ||
-		(b >= 'A' && b <= 'Z') ||
-		(b >= '0' && b <= '9')
 }
 
 // matchesKnownNameAt reports whether name is a whole token at offset i in s.
@@ -267,12 +255,12 @@ func matchesKnownNameAt(s string, i int, name string) bool {
 	return true
 }
 
-// InvalidCustomOutputFields reports unknown tokens in a custom -f template.
-// An empty fields string is always valid. When names is empty (no rows were
-// appended, so keys/labels are unknown), the check is skipped — there is
-// nothing to print anyway. Otherwise the template is scanned for known keys
-// and labels (longest first, whole-token matches) and every remaining
-// letter/digit/underscore token is reported as unknown.
+// InvalidCustomOutputFields reports a -f / --fields template that contains no
+// known output name (key or label) as a whole token. -f is a template: literal
+// words and escape sequences (\t, \n) are allowed, so we only reject values
+// where nothing would be substituted (e.g. lefufu, idd). An empty fields
+// string is always valid. When names is empty (no rows appended yet), the
+// check is skipped.
 func InvalidCustomOutputFields(fields string, names []string) []string {
 	fields = strings.TrimSpace(fields)
 	if fields == "" || len(names) == 0 {
@@ -285,18 +273,30 @@ func InvalidCustomOutputFields(fields string, names []string) []string {
 			sorted = append(sorted, n)
 		}
 	}
+	if len(sorted) == 0 {
+		return nil
+	}
 	sort.Slice(sorted, func(i, j int) bool {
 		return len(sorted[i]) > len(sorted[j])
 	})
 
-	var unknown []string
-	seen := map[string]bool{}
+	found := false
 	i := 0
 	for i < len(fields) {
+		// WriteCustomOutput turns \t / \n into real escapes; skip so the
+		// following letter is not glued onto a neighbouring token.
+		if fields[i] == '\\' {
+			i++
+			if i < len(fields) {
+				i++
+			}
+			continue
+		}
 		matched := false
 		for _, n := range sorted {
 			if matchesKnownNameAt(fields, i, n) {
 				i += len(n)
+				found = true
 				matched = true
 				break
 			}
@@ -304,21 +304,24 @@ func InvalidCustomOutputFields(fields string, names []string) []string {
 		if matched {
 			continue
 		}
-		if fieldNameByte(fields[i]) {
-			start := i
-			for i < len(fields) && fieldNameByte(fields[i]) {
-				i++
-			}
-			tok := fields[start:i]
-			if !seen[tok] {
-				seen[tok] = true
-				unknown = append(unknown, tok)
-			}
-			continue
-		}
 		i++
 	}
-	return unknown
+	if found {
+		return nil
+	}
+	return []string{fields}
+}
+
+// SkipCustomFieldsExit suppresses os.Exit(1) when WriteCustomOutput rejects
+// --fields. Use after successful mutating API calls.
+func (ow *OutputWriter) SkipCustomFieldsExit() *OutputWriter {
+	ow.skipCustomFieldsExit = true
+	return ow
+}
+
+type customFieldSub struct {
+	name string
+	idx  int
 }
 
 // WriteCustomOutput prints one or multiple objects using custom formatting
@@ -336,11 +339,29 @@ func (ow *OutputWriter) WriteCustomOutput(fields string) {
 		if available == "" {
 			available = "(none)"
 		}
-		Error("unsupported --fields: %s; available fields: %s", strings.Join(missing, ", "), available)
+		Error("unsupported --fields value %q; available fields: %s", missing[0], available)
+		ow.customFieldsInvalid = true
+		if ow.skipCustomFieldsExit {
+			return
+		}
 		os.Exit(1)
 	}
 
-	sort.Sort(byLen(ow.Keys))
+	// Substitute both keys and labels (same column), longest first, so
+	// templates like "ID: Hostname (Public IP)" actually replace values.
+	subs := make([]customFieldSub, 0, len(defaultKeys)*2)
+	for i, key := range defaultKeys {
+		subs = append(subs, customFieldSub{name: key, idx: i})
+		if i < len(ow.Labels) {
+			label := ow.Labels[i]
+			if label != "" && label != key {
+				subs = append(subs, customFieldSub{name: label, idx: i})
+			}
+		}
+	}
+	sort.Slice(subs, func(i, j int) bool {
+		return len(subs[i].name) > len(subs[j].name)
+	})
 
 	// Transcribe Data
 	customMap := make(map[string][]string)
@@ -352,16 +373,15 @@ func (ow *OutputWriter) WriteCustomOutput(fields string) {
 
 	for i := range ow.Values {
 		output := fields
-		for key, name := range ow.Keys {
-			var re = regexp.MustCompile(name)
-			if len(re.FindStringIndex(output)) > 0 {
-				output = replaceNth(output, name, fmt.Sprintf("$%v$", key), 1)
-			}
+		for _, sub := range subs {
+			output = replaceNthWholeToken(output, sub.name, fmt.Sprintf("$%v$", sub.idx), 1)
 		}
 
-		for index, name := range ow.Keys {
-			if strings.Contains(output, fmt.Sprintf("$%v$", index)) {
-				output = strings.Replace(output, fmt.Sprintf("$%v$", index), customMap[name][i], 1)
+		for index, name := range defaultKeys {
+			ph := fmt.Sprintf("$%v$", index)
+			if strings.Contains(output, ph) {
+				// ReplaceAll: key and label for the same column both become $idx$.
+				output = strings.ReplaceAll(output, ph, customMap[name][i])
 			}
 		}
 		output = strings.ReplaceAll(output, "\\t", "\t")
@@ -403,6 +423,9 @@ func (ow *OutputWriter) FinishAndPrintOutput() {
 			ow.WriteMultipleObjectsJSON(common.PrettySet)
 		case "custom":
 			ow.WriteCustomOutput(common.OutputFields)
+			if ow.customFieldsInvalid {
+				os.Exit(1)
+			}
 		default:
 			ow.WriteTable()
 		}

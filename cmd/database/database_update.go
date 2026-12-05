@@ -93,7 +93,7 @@ civo db update DB_NAME --parameter max_connections=200 --parameter shared_buffer
 		case "json":
 			ow.WriteSingleObjectJSON(common.PrettySet)
 		case "custom":
-			ow.WriteCustomOutput(common.OutputFields)
+			ow.SkipCustomFieldsExit().WriteCustomOutput(common.OutputFields)
 		default:
 			fmt.Printf("The Database %s was updated\n", utility.Green(findDB.Name))
 			showDatabaseDeprecationWarnings(*findDB)

@@ -34,7 +34,7 @@ var apikeyCurrentCmd = &cobra.Command{
 			case "json":
 				ow.WriteSingleObjectJSON(common.PrettySet)
 			case "custom":
-				ow.WriteCustomOutput(common.OutputFields)
+				ow.SkipCustomFieldsExit().WriteCustomOutput(common.OutputFields)
 			default:
 				fmt.Printf("Set the default API Key to be %s\n", utility.Green(index))
 			}

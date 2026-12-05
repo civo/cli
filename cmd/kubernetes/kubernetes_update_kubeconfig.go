@@ -54,7 +54,7 @@ var kubernetesUpdateKubeconfigCmd = &cobra.Command{
 		case "json":
 			ow.WriteSingleObjectJSON(common.PrettySet)
 		case "custom":
-			ow.WriteCustomOutput(common.OutputFields)
+			ow.SkipCustomFieldsExit().WriteCustomOutput(common.OutputFields)
 		default:
 			fmt.Printf("Updated kubeconfig with cluster %s configuration\n", utility.Green(cluster.Name))
 		}

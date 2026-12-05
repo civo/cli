@@ -53,7 +53,7 @@ var kubernetesRecycleCmd = &cobra.Command{
 		case "json":
 			ow.WriteSingleObjectJSON(common.PrettySet)
 		case "custom":
-			ow.WriteCustomOutput(common.OutputFields)
+			ow.SkipCustomFieldsExit().WriteCustomOutput(common.OutputFields)
 		default:
 			fmt.Printf("The node (%s) was recycled\n", utility.Green(kubernetesNode))
 		}

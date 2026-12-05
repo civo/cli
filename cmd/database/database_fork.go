@@ -144,7 +144,7 @@ civo db fork <SOURCE-NAME/ID> --name <NEW-NAME> --size g3.db.medium --nodes 3`,
 		case "json":
 			ow.WriteSingleObjectJSON(common.PrettySet)
 		case "custom":
-			ow.WriteCustomOutput(common.OutputFields)
+			ow.SkipCustomFieldsExit().WriteCustomOutput(common.OutputFields)
 		default:
 			if executionTime != "" {
 				fmt.Printf("Database %s has been forked from %s (%s) in %s\n", utility.Green(db.Name), utility.Green(source.Name), forkPoint, executionTime)
