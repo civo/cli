@@ -13,7 +13,7 @@ import (
 var loadBalancerListCmd = &cobra.Command{
 	Use:     "ls",
 	Aliases: []string{"list", "all"},
-	Example: `civo loadbalancer ls -o custom -f "ID: Name"`,
+	Example: `civo loadbalancer ls -o custom -f "id: name"`,
 	Short:   "List load balancers",
 	Long: `List all load balancers.
 If you wish to use a custom format, the available fields are:
@@ -28,7 +28,8 @@ If you wish to use a custom format, the available fields are:
 	* cluster_id
 	* external_traffic_policy
 	* session_affinity
-	* session_affinity_config_timeout`,
+	* session_affinity_config_timeout
+	* Backends`,
 	Run: func(cmd *cobra.Command, args []string) {
 		utility.EnsureCurrentRegion()
 

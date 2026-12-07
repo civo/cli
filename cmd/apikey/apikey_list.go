@@ -16,9 +16,9 @@ var apikeyListCmd = &cobra.Command{
 If you wish to use a custom format, the available fields are:
 
 * name
-* key
+* default
 
-Example: civo apikey ls -o custom -f "Name: Key"`,
+Example: civo apikey ls -o custom -f "name (default)"`,
 	Run: func(cmd *cobra.Command, args []string) {
 		keys := make([]string, 0, len(config.Current.APIKeys))
 		for k := range config.Current.APIKeys {

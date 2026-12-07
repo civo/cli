@@ -25,7 +25,7 @@ If you wish to use a custom format, the available fields are:
 	* clusters_count
 	* loadbalancer_count
 
-Example: civo vpc firewall ls -o custom -f "ID: Name"`,
+Example: civo vpc firewall ls -o custom -f "id: name"`,
 	Run: func(cmd *cobra.Command, args []string) {
 		utility.EnsureCurrentRegion()
 
