@@ -111,18 +111,9 @@ func mergeConfigs(localKubeconfigPath string, k3sconfig []byte, switchContext bo
 	fmt.Printf("Merged with main kubernetes config: %s\n", Green(localKubeconfigPath))
 
 	// Merge the two kubeconfigs and read the output into 'data'
-	osResult := CheckOS()
-	var cmd *exec.Cmd
-
-	if osResult == "windows" {
-		os.Setenv("KUBECONFIG", fmt.Sprintf("%s;%s", file.Name(), localKubeconfigPath))
-		cmd = exec.Command("powershell", "kubectl", "config", "view", "--merge", "--flatten")
-	} else {
-		// Append KUBECONFIGS in ENV Vars
-		appendKubeConfigENV := fmt.Sprintf("KUBECONFIG=%s:%s", file.Name(), localKubeconfigPath)
-		cmd = exec.Command("kubectl", "config", "view", "--merge", "--flatten")
-		cmd.Env = append(os.Environ(), appendKubeConfigENV)
-	}
+	kubeconfig := strings.Join([]string{file.Name(), localKubeconfigPath}, string(os.PathListSeparator))
+	cmd := exec.Command("kubectl", "config", "view", "--merge", "--flatten")
+	cmd.Env = append(os.Environ(), "KUBECONFIG="+kubeconfig)
 
 	data, err := cmd.Output()
 	if err != nil {
@@ -308,15 +299,7 @@ func find(slice []string, val string) (int, bool) {
 
 // switchKubernetesContext function to change automatic to the context
 func switchKubernetesContext(context string) (bool, error) {
-	var cmd *exec.Cmd
-
-	if CheckOS() == "windows" {
-		cmd = exec.Command("powershell", "kubectl", "config", "use-context", context)
-	} else {
-		cmd = exec.Command("kubectl", "config", "use-context", context)
-	}
-
-	_, err := cmd.Output()
+	_, err := exec.Command("kubectl", "config", "use-context", context).Output()
 	if err != nil {
 		return false, fmt.Errorf("could not change to the context: (%s) %s", context, err)
 	}

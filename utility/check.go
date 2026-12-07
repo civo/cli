@@ -5,7 +5,6 @@ import (
 	"math"
 
 	"os"
-	"runtime"
 	"strings"
 
 	"github.com/civo/civogo"
@@ -13,24 +12,6 @@ import (
 
 	"github.com/civo/cli/config"
 )
-
-// CheckOS is a function to check the OS of the user
-func CheckOS() string {
-	os := runtime.GOOS
-	var returnValue string
-	switch os {
-	case "windows":
-		returnValue = "windows"
-	case "darwin":
-		returnValue = "darwin"
-	case "linux":
-		returnValue = "linux"
-	default:
-		fmt.Printf("%s.\n", os)
-	}
-
-	return returnValue
-}
 
 // CheckQuotaPercent function to check the percent of the quota
 func CheckQuotaPercent(limit int, usage int) string {
