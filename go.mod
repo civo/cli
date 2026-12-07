@@ -1,6 +1,4 @@
-go 1.26.4
-
-toolchain go1.26.10
+go 1.26.11
 
 module github.com/civo/cli
 
@@ -8,7 +6,7 @@ require (
 	github.com/MichaelMure/go-term-markdown v0.1.4
 	github.com/adhocore/gronx v1.19.5
 	github.com/briandowns/spinner v1.23.2
-	github.com/civo/civogo v0.7.6
+	github.com/civo/civogo v0.8.0
 	github.com/google/go-github/v57 v57.0.0
 	github.com/google/uuid v1.6.0
 	github.com/gookit/color v1.5.4
@@ -20,6 +18,7 @@ require (
 	github.com/spf13/cobra v1.9.1
 	github.com/tj/go-update v2.2.4+incompatible
 	golang.org/x/crypto v0.58.0
+	golang.org/x/mod v0.41.0
 	golang.org/x/term v0.47.0
 )
 
