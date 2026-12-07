@@ -3,6 +3,7 @@ package instance
 import (
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"time"
 
@@ -57,19 +58,24 @@ Duration follows Go's duration format (e.g. "30m", "1h", "24h")`,
 			os.Exit(1)
 		}
 
+		consoleURI, err := parseConsoleURI(vnc.URI)
+		if err != nil {
+			utility.Error("%s", err)
+			os.Exit(1)
+		}
+
 		utility.Info("Console access successfully enabled for instance: %s", instance.Hostname)
 		utility.Info("Console access URL: %s", vnc.URI)
 		utility.Info("We're preparing console access. This may take a while...")
 
 		exchangeTokenResp, err := client.ExchangeAuthToken(&civogo.ExchangeAuthTokenRequest{})
 		if err != nil {
-			utility.Error("Failed to exchange your apikey with a valid Civo JWT '%s': %s", instance.Hostname, err)
+			utility.Error("Failed to exchange your API key for a console token: %s", err)
 			os.Exit(1)
 		}
+		token := exchangeTokenResp.AccessToken
 
-		vnc.URI = fmt.Sprintf("%s&token=%s", vnc.URI, exchangeTokenResp.AccessToken)
-
-		err = waitEndpointReady(vnc.URI)
+		err = waitEndpointReady(vnc.URI, token)
 		if err != nil {
 			utility.Error("The console URL is not reachable: %s", err)
 			os.Exit(1)
@@ -78,7 +84,7 @@ Duration follows Go's duration format (e.g. "30m", "1h", "24h")`,
 		utility.Info("Opening the console in your default browser...")
 		time.Sleep(3 * time.Second)
 
-		err = browser.OpenInBrowser(vnc.URI)
+		err = browser.OpenInBrowser(withToken(*consoleURI, token))
 		if err != nil {
 			utility.Error("Failed to open the console access URL in the browser: %s", err)
 		} else {
@@ -87,9 +93,39 @@ Duration follows Go's duration format (e.g. "30m", "1h", "24h")`,
 	},
 }
 
-func endpointReady(url string) bool {
+// parseConsoleURI parses the console URI returned by the API, rejecting anything
+// that would send the account token over an unencrypted connection.
+func parseConsoleURI(uri string) (*url.URL, error) {
+	u, err := url.Parse(uri)
+	if err != nil {
+		return nil, fmt.Errorf("invalid console URL %q: %w", uri, err)
+	}
+	if u.Scheme != "https" || u.Host == "" {
+		return nil, fmt.Errorf("refusing to use console URL %q: it must be an absolute https URL", uri)
+	}
+	return u, nil
+}
+
+// withToken returns u with the token query parameter appended, leaving the
+// existing query untouched.
+func withToken(u url.URL, token string) string {
+	query := "token=" + url.QueryEscape(token)
+	if u.RawQuery != "" {
+		query = u.RawQuery + "&" + query
+	}
+	u.RawQuery = query
+	return u.String()
+}
+
+func endpointReady(uri, token string) bool {
 	utility.Info("New attempt to reach the console URL...")
-	resp, err := http.Get(url)
+	req, err := http.NewRequest(http.MethodGet, uri, nil)
+	if err != nil {
+		return false
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+
+	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return false
 	}
@@ -98,11 +134,11 @@ func endpointReady(url string) bool {
 	return resp.StatusCode == http.StatusOK
 }
 
-func waitEndpointReady(url string) error {
+func waitEndpointReady(uri, token string) error {
 	var attempt int
 	for {
 		attempt++
-		if endpointReady(url) {
+		if endpointReady(uri, token) {
 			return nil
 		}
 		if attempt == maxAttempts {
