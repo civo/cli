@@ -77,7 +77,7 @@ failed one.`,
 			case "json":
 				ow.WriteSingleObjectJSON(common.PrettySet)
 			case "custom":
-				ow.WriteCustomOutput(common.OutputFields)
+				ow.SkipCustomFieldsExit().WriteCustomOutput(common.OutputFields)
 			default:
 				fmt.Printf("The resize of the volume called %s with ID %s to %s GB was accepted\n", utility.Green(volume.Name), utility.Green(volume.ID), utility.Green(strconv.Itoa(newSizeGB)))
 				fmt.Println("Check `civo volume ls` to see whether the new size has been delivered")
@@ -123,7 +123,7 @@ failed one.`,
 		case "json":
 			ow.WriteSingleObjectJSON(common.PrettySet)
 		case "custom":
-			ow.WriteCustomOutput(common.OutputFields)
+			ow.SkipCustomFieldsExit().WriteCustomOutput(common.OutputFields)
 		default:
 			switch outcome.state {
 			case resizeFailed:

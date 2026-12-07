@@ -51,7 +51,7 @@ var snapshotScheduleDeleteCmd = &cobra.Command{
 		case "json":
 			ow.WriteSingleObjectJSON(common.PrettySet)
 		case "custom":
-			ow.WriteCustomOutput(common.OutputFields)
+			ow.SkipCustomFieldsExit().WriteCustomOutput(common.OutputFields)
 		default:
 			fmt.Printf("The snapshot schedule %s (%s) has been deleted\n", utility.Green(schedule.Name), utility.Green(schedule.ID))
 		}

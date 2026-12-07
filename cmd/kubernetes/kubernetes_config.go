@@ -110,7 +110,12 @@ If you wish to use a custom format, the available fields are:
 		case "json":
 			ow.WriteSingleObjectJSON(common.PrettySet)
 		case "custom":
-			ow.WriteCustomOutput(common.OutputFields)
+			if saveConfig {
+				// Config may already have been written; don't fail the mutation.
+				ow.SkipCustomFieldsExit().WriteCustomOutput(common.OutputFields)
+			} else {
+				ow.WriteCustomOutput(common.OutputFields)
+			}
 		default:
 			if !saveConfig {
 				fmt.Println(kube.KubeConfig)
