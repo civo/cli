@@ -1,9 +1,12 @@
 package utility
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 
 	"github.com/civo/civogo"
@@ -95,25 +98,14 @@ func writeConfig(path string, data []byte, suppressMessage bool, mergeConfigs bo
 		}
 	}
 
-	// we check if the .kube dir is present
-	checkKubeDir()
-
-	var _, err = os.Stat(path)
-
-	// create file if not exists
-	if os.IsNotExist(err) {
-		var file, err = os.Create(path)
-		if err != nil {
-			Error("%s", err.Error())
-		}
-		defer file.Close()
+	if err := checkKubeDir(); err != nil {
+		return err
 	}
 
-	writeErr := os.WriteFile(path, data, 0600)
-	if writeErr != nil {
-		return writeErr
+	if err := os.Chmod(path, 0600); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
 	}
-	return nil
+	return os.WriteFile(path, data, 0600)
 }
 
 // checkAppPlan is the function to verify if the application to be installed in the cluster
@@ -251,16 +243,16 @@ func switchKubernetesContext(context string) (bool, error) {
 	return true, nil
 }
 
-func checkKubeDir() {
+func checkKubeDir() error {
 	home, err := os.UserHomeDir()
 	if err != nil {
-		Error("%s", err)
-		os.Exit(1)
+		return err
 	}
 
-	if _, err := os.Stat(fmt.Sprintf("%s/.kube/", home)); os.IsNotExist(err) {
-		_ = os.Mkdir(fmt.Sprintf("%s/.kube/", home), 0755)
+	if err := os.Mkdir(filepath.Join(home, ".kube"), 0700); err != nil && !errors.Is(err, fs.ErrExist) {
+		return err
 	}
+	return nil
 }
 
 // RemoveNodePool is a utility function to remove node pool from a kuberentes cluster
