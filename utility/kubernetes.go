@@ -12,6 +12,61 @@ import (
 	"github.com/civo/civogo"
 )
 
+// DefaultKubeConfigPath returns ~/.kube/config for the current user.
+func DefaultKubeConfigPath() (string, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(home, ".kube", "config"), nil
+}
+
+// ResolveKubeConfigWritePath picks a single file path to write or merge into.
+// An explicit path from --local-path / -p is used as-is (it is one file, not a
+// KUBECONFIG list — SplitList would wrongly truncate paths containing ":" on
+// Unix). Otherwise kubectl's $KUBECONFIG may list several files
+// (colon-separated on Unix, semicolon-separated on Windows); writes go to the
+// first non-empty entry. Falls back to defaultPath (usually ~/.kube/config).
+func ResolveKubeConfigWritePath(explicit, kubeconfigEnv, defaultPath string) string {
+	if explicit != "" {
+		return explicit
+	}
+	if kubeconfigEnv != "" {
+		parts := filepath.SplitList(kubeconfigEnv)
+		for _, p := range parts {
+			if p != "" {
+				return p
+			}
+		}
+	}
+	return defaultPath
+}
+
+// KubeConfigWritePath resolves where kubeconfig should be written for --save /
+// update-kubeconfig. explicit is --local-path / -p (a single file). When empty,
+// uses the first entry of $KUBECONFIG, then ~/.kube/config.
+func KubeConfigWritePath(explicit string) (string, error) {
+	defaultPath, err := DefaultKubeConfigPath()
+	if err != nil {
+		return "", err
+	}
+	return ResolveKubeConfigWritePath(explicit, os.Getenv("KUBECONFIG"), defaultPath), nil
+}
+
+// KubeConfigEnvContains reports whether path is one of the entries listed in
+// kubeconfigEnv ($KUBECONFIG). Used to warn before overwriting those files.
+func KubeConfigEnvContains(path, kubeconfigEnv string) bool {
+	if path == "" || kubeconfigEnv == "" {
+		return false
+	}
+	for _, p := range filepath.SplitList(kubeconfigEnv) {
+		if p != "" && p == path {
+			return true
+		}
+	}
+	return false
+}
+
 // ObtainKubeConfig is the function to get the kubeconfig from the cluster
 // and save to the file or merge with the existing one
 func ObtainKubeConfig(KubeconfigFilename string, civoConfig string, merge bool, switchContext bool, clusterName string) error {
@@ -100,6 +155,14 @@ func writeConfig(path string, data []byte, suppressMessage bool, mergeConfigs bo
 
 	if err := checkKubeDir(); err != nil {
 		return err
+	}
+
+	// $KUBECONFIG (or --local-path) may point at a file whose parent directory
+	// does not exist yet; create it before writing.
+	if dir := filepath.Dir(path); dir != "" && dir != "." {
+		if mkdirErr := os.MkdirAll(dir, 0700); mkdirErr != nil {
+			return mkdirErr
+		}
 	}
 
 	if err := os.Chmod(path, 0600); err != nil && !errors.Is(err, fs.ErrNotExist) {
