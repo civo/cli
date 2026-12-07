@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"strings"
 
 	"github.com/civo/civogo"
@@ -15,8 +14,12 @@ import (
 	"github.com/spf13/cobra"
 )
 
-var kubernetesList []utility.Resource
-var deleteKubeconfigContext bool
+var (
+	deleteVolumes           bool
+	keepFirewalls           bool
+	keepKubeconfig          bool
+	deleteKubeconfigContext bool // deprecated; kubeconfig context is removed by default
+)
 
 var kubernetesRemoveCmd = &cobra.Command{
 	Use:     "remove",
@@ -42,6 +45,7 @@ var kubernetesRemoveCmd = &cobra.Command{
 			client.Region = common.RegionSet
 		}
 
+		targets := make([]clusterRemovalTarget, 0, len(args))
 		if len(args) == 1 {
 			kubernetesCluster, err := client.FindKubernetesCluster(args[0])
 			if err != nil {
@@ -53,82 +57,226 @@ var kubernetesRemoveCmd = &cobra.Command{
 					utility.Error("sorry we found more than one Kubernetes cluster with that name in your account")
 					os.Exit(1)
 				}
+				utility.Error("%s", err)
+				os.Exit(1)
 			}
-			kubernetesList = append(kubernetesList, utility.Resource{ID: kubernetesCluster.ID, Name: kubernetesCluster.Name})
+			targets = append(targets, buildRemovalTarget(client, kubernetesCluster))
 		} else {
 			for _, v := range args {
 				kubernetesCluster, err := client.FindKubernetesCluster(v)
-				if err == nil {
-					kubernetesList = append(kubernetesList, utility.Resource{ID: kubernetesCluster.ID, Name: kubernetesCluster.Name})
-				}
-			}
-		}
-
-		kubernetesNameList := []string{}
-		for _, v := range kubernetesList {
-			kubernetesNameList = append(kubernetesNameList, v.Name)
-		}
-
-		var volsNameList []string
-		for _, v := range kubernetesList {
-			vols, err := client.ListVolumesForCluster(v.ID)
-			if err != nil {
-				utility.Error("error getting the list of dangling volumes: %s", err)
-				os.Exit(1)
-			}
-			for _, v := range vols {
-				volsNameList = append(volsNameList, v.Name)
-			}
-			if vols != nil {
-				utility.YellowConfirm("There are volume(s) attached to this cluster. Consider deleting or detaching these before deleting the cluster:\n%s\n", utility.Green(strings.Join(volsNameList, "\n")))
-			}
-		}
-
-		if utility.UserConfirmedDeletion(fmt.Sprintf("Kubernetes %s", pluralize.Pluralize(len(kubernetesList), "cluster")), common.DefaultYes, strings.Join(kubernetesNameList, ", ")) {
-
-			for _, v := range kubernetesList {
-				if deleteKubeconfigContext {
-					// Try to remove the kubeconfig context before deleting the cluster
-					cmd := exec.Command("kubectl", "config", "delete-context", strings.ToLower(v.Name))
-					if err := cmd.Run(); err != nil {
-						fmt.Printf("Note: Kubeconfig context for cluster %s was not found\n", utility.Green(v.Name))
-					} else {
-						fmt.Printf("Successfully removed kubeconfig context for cluster %s\n", utility.Green(v.Name))
-					}
-				}
-				_, err = client.DeleteKubernetesCluster(v.ID)
 				if err != nil {
-					utility.Error("error deleting the kubernetes cluster: %s", err)
+					utility.Warning("skipping %q: %s", v, err)
+					continue
+				}
+				targets = append(targets, buildRemovalTarget(client, kubernetesCluster))
+			}
+		}
+
+		if len(targets) == 0 {
+			utility.Error("no matching Kubernetes clusters found")
+			os.Exit(1)
+		}
+
+		if deleteVolumes {
+			for _, t := range targets {
+				if t.VolumesError != "" {
+					utility.Error("could not list volumes for cluster %s before delete: %s. Refusing to proceed with --delete-volumes", t.Name, t.VolumesError)
 					os.Exit(1)
 				}
 			}
-
-			ow := utility.NewOutputWriter()
-
-			for _, v := range kubernetesList {
-				ow.StartLine()
-				ow.AppendDataWithLabel("id", v.ID, "ID")
-				ow.AppendDataWithLabel("name", v.Name, "Name")
-			}
-
-			switch common.OutputFormat {
-			case "json":
-				if len(kubernetesList) == 1 {
-					ow.WriteSingleObjectJSON(common.PrettySet)
-				} else {
-					ow.WriteMultipleObjectsJSON(common.PrettySet)
-				}
-			case "custom":
-				ow.WriteCustomOutput(common.OutputFields)
-			default:
-				fmt.Printf("The Kubernetes %s (%s) %s been deleted\n",
-					pluralize.Pluralize(len(kubernetesList), "cluster"),
-					utility.Green(strings.Join(kubernetesNameList, ", ")),
-					pluralize.Has(len(kubernetesList)),
-				)
-			}
 		} else {
+			for _, t := range targets {
+				if t.VolumesError != "" {
+					warnVolumesListFailed(t.Name, t.VolumesError)
+				}
+			}
+		}
+
+		printDeletionPlan(targets)
+
+		kubernetesNameList := make([]string, 0, len(targets))
+		for _, t := range targets {
+			kubernetesNameList = append(kubernetesNameList, t.Name)
+		}
+
+		if !utility.UserConfirmedDeletion(fmt.Sprintf("Kubernetes %s", pluralize.Pluralize(len(targets), "cluster")), common.DefaultYes, strings.Join(kubernetesNameList, ", ")) {
 			fmt.Println("Operation aborted.")
+			return
+		}
+
+		// --delete-kubeconfig-context is deprecated and now a no-op: removal is
+		// the default. --keep-kubeconfig is the only opt-out.
+		removeKubeconfig := shouldRemoveKubeconfigContext(keepKubeconfig)
+
+		for _, t := range targets {
+			_, err = client.DeleteKubernetesCluster(t.ID)
+			if err != nil {
+				utility.Error("error deleting the kubernetes cluster: %s", err)
+				os.Exit(1)
+			}
+
+			// Strip local kubeconfig after the API accepted the delete so a
+			// failed delete leaves kubectl access intact. This does not need
+			// the cluster to finish disappearing.
+			if removeKubeconfig {
+				removeClusterKubeconfigEntries(t.Name, t.APIEndPoint, t.MasterIP)
+			}
+
+			needsRemoteCleanup := (deleteVolumes && len(t.Volumes) > 0) ||
+				firewallWillAutoDelete(keepFirewalls, t.FirewallInspected, t.FirewallExclusive, t.FirewallClusterOwned)
+
+			if needsRemoteCleanup {
+				if err := waitForClusterGone(client, t.ID, t.Name); err != nil {
+					utility.Warning("%s; skipping volume/firewall cleanup for this cluster. Delete leftovers manually once the cluster is gone", err)
+					if len(t.Volumes) > 0 {
+						fmt.Fprint(os.Stderr, leftBehindVolumesInfo(t.Name, t.Volumes, !deleteVolumes))
+					}
+					continue
+				}
+			}
+
+			if deleteVolumes {
+				var failed []pendingVolume
+				for _, vol := range t.Volumes {
+					if err := deleteClusterVolume(client, vol); err != nil {
+						utility.Warning("could not delete volume %s (%s): %s", vol.Name, vol.ID, err)
+						failed = append(failed, vol)
+						continue
+					}
+					if humanReadableOutput() {
+						fmt.Fprintf(os.Stderr, "Deleted volume %s (%s)\n", utility.Green(vol.Name), vol.ID)
+					}
+				}
+				if len(failed) > 0 {
+					fmt.Fprint(os.Stderr, leftBehindVolumesInfo(t.Name, failed, false))
+				}
+			} else if len(t.Volumes) > 0 {
+				// Leftover report (issue #406). Volumes were not listed again
+				// before the prompt when keeping them, to avoid repeating this.
+				fmt.Fprint(os.Stderr, leftBehindVolumesInfo(t.Name, t.Volumes, true))
+			}
+
+			cleanupFirewall(client, t)
+		}
+
+		ow := utility.NewOutputWriter()
+
+		for _, t := range targets {
+			ow.StartLine()
+			ow.AppendDataWithLabel("id", t.ID, "ID")
+			ow.AppendDataWithLabel("name", t.Name, "Name")
+		}
+
+		switch common.OutputFormat {
+		case "json":
+			if len(targets) == 1 {
+				ow.WriteSingleObjectJSON(common.PrettySet)
+			} else {
+				ow.WriteMultipleObjectsJSON(common.PrettySet)
+			}
+		case "custom":
+			ow.WriteCustomOutput(common.OutputFields)
+		default:
+			fmt.Printf("The Kubernetes %s (%s) %s been deleted\n",
+				pluralize.Pluralize(len(targets), "cluster"),
+				utility.Green(strings.Join(kubernetesNameList, ", ")),
+				pluralize.Has(len(targets)),
+			)
 		}
 	},
+}
+
+func buildRemovalTarget(client *civogo.Client, cluster *civogo.KubernetesCluster) clusterRemovalTarget {
+	target := clusterRemovalTarget{
+		ID:          cluster.ID,
+		Name:        cluster.Name,
+		APIEndPoint: cluster.APIEndPoint,
+		MasterIP:    cluster.MasterIP,
+		FirewallID:  cluster.FirewallID,
+	}
+
+	if cluster.FirewallID != "" {
+		fw, err := client.FindFirewall(cluster.FirewallID)
+		if err != nil {
+			utility.Warning("could not inspect firewall %s for cluster %s: %s; it will not be auto-deleted", cluster.FirewallID, cluster.Name, err)
+		} else {
+			target.FirewallInspected = true
+			target.FirewallName = fw.Name
+			target.FirewallExclusive = firewallSafeToDelete(fw.ClusterCount, fw.InstanceCount, fw.LoadBalancerCount)
+			target.FirewallClusterOwned = firewallLooksClusterCreated(fw.Name, cluster.Name)
+		}
+	}
+
+	vols, err := client.ListVolumesForCluster(cluster.ID)
+	if err != nil {
+		target.VolumesError = err.Error()
+		return target
+	}
+	for _, v := range vols {
+		target.Volumes = append(target.Volumes, pendingVolume{ID: v.ID, Name: v.Name})
+	}
+	return target
+}
+
+// printDeletionPlan tells the user what dependents will be removed before the
+// confirmation prompt. Kept volumes are reported after delete (issue #406)
+// rather than twice.
+func printDeletionPlan(targets []clusterRemovalTarget) {
+	clusterRef := "this cluster"
+	if len(targets) > 1 {
+		clusterRef = fmt.Sprintf("these %s", pluralize.Pluralize(len(targets), "cluster"))
+	}
+
+	var deletingVolumes []pendingVolume
+	var deletingFirewalls []string
+	for _, t := range targets {
+		if deleteVolumes {
+			deletingVolumes = append(deletingVolumes, t.Volumes...)
+		}
+		if firewallWillAutoDelete(keepFirewalls, t.FirewallInspected, t.FirewallExclusive, t.FirewallClusterOwned) {
+			deletingFirewalls = append(deletingFirewalls, firewallLabel(t.FirewallID, t.FirewallName))
+		}
+	}
+
+	if len(deletingVolumes) > 0 {
+		utility.YellowConfirm("The following volume(s) attached to %s will be permanently deleted with --delete-volumes:\n%s\n",
+			clusterRef, utility.Green(strings.Join(volumeNames(deletingVolumes), "\n")))
+	}
+
+	if len(deletingFirewalls) > 0 {
+		utility.YellowConfirm("The following firewall(s) created for %s will also be deleted:\n%s\n",
+			clusterRef, utility.Green(strings.Join(deletingFirewalls, "\n")))
+	}
+}
+
+func cleanupFirewall(client *civogo.Client, t clusterRemovalTarget) {
+	if !shouldDeleteFirewall(keepFirewalls) || t.FirewallID == "" {
+		return
+	}
+
+	if !t.FirewallInspected {
+		// Already warned at inventory time; do not claim it is "shared".
+		return
+	}
+
+	if !t.FirewallExclusive {
+		utility.Info("keeping firewall %s for cluster %s because it is shared with other resources; delete it later with 'civo firewall remove %s' if desired",
+			firewallLabel(t.FirewallID, t.FirewallName), t.Name, t.FirewallID)
+		return
+	}
+
+	if !t.FirewallClusterOwned {
+		utility.Info("keeping firewall %s for cluster %s because it does not look like a firewall created for this cluster (name does not match); delete it later with 'civo firewall remove %s' if desired",
+			firewallLabel(t.FirewallID, t.FirewallName), t.Name, t.FirewallID)
+		return
+	}
+
+	if _, err := client.DeleteFirewall(t.FirewallID); err != nil {
+		utility.Warning("could not delete firewall %s for cluster %s: %s. Delete it manually with 'civo firewall remove %s' once the cluster is gone, or pass --keep-firewalls to skip this step",
+			firewallLabel(t.FirewallID, t.FirewallName), t.Name, err, t.FirewallID)
+		return
+	}
+	if humanReadableOutput() {
+		fmt.Fprintf(os.Stderr, "Deleted firewall %s\n", utility.Green(firewallLabel(t.FirewallID, t.FirewallName)))
+	}
 }
