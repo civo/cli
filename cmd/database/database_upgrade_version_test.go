@@ -197,3 +197,34 @@ func TestMajorVersionUpgrade(t *testing.T) {
 		})
 	}
 }
+
+func TestCancelledVersionUpgradeFields(t *testing.T) {
+	db := &civogo.Database{ID: "db-1", Name: "app", Status: "Ready", SoftwareVersion: "17"}
+
+	updated := &civogo.Database{
+		ID: "db-1", Name: "app", Status: "Ready", SoftwareVersion: "17",
+		VersionUpgrade: &civogo.DatabaseVersionUpgrade{Phase: "Cancelled", FromVersion: "17", TargetVersion: "18"},
+	}
+	got := cancelledVersionUpgradeFields(db, updated)
+	want := map[string]string{
+		"id": "db-1", "name": "app", "status": "Ready", "software_version": "17",
+		"version_upgrade": "Cancelled (PostgreSQL 17 to 18)",
+	}
+	for k, v := range want {
+		if got[k] != v {
+			t.Errorf("%s = %q, want %q", k, got[k], v)
+		}
+	}
+
+	// The API dropped the upgrade from the database: the field is empty.
+	if got := cancelledVersionUpgradeFields(db, &civogo.Database{ID: "db-1", Name: "app", Status: "Ready"}); got["version_upgrade"] != "" {
+		t.Errorf("version_upgrade = %q, want empty", got["version_upgrade"])
+	}
+
+	// No database in the response: fall back to the one that was cancelled.
+	for _, empty := range []*civogo.Database{nil, {}} {
+		if got := cancelledVersionUpgradeFields(db, empty); got["id"] != "db-1" || got["name"] != "app" {
+			t.Errorf("fallback gave %+v", got)
+		}
+	}
+}

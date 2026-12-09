@@ -102,11 +102,12 @@ func confirmMajorVersionUpgrade(db *civogo.Database, plan *civogo.UpgradeDatabas
 // runCancelVersionUpgrade cancels the scheduled major version upgrade of a
 // database and exits non-zero when it cannot.
 func runCancelVersionUpgrade(client *civogo.Client, db *civogo.Database) {
-	if _, err := client.CancelDatabaseVersionUpgrade(db.ID); err != nil {
+	updated, err := client.CancelDatabaseVersionUpgrade(db.ID)
+	if err != nil {
 		utility.Error("Failed to cancel the scheduled upgrade: %s", err)
 		os.Exit(1)
 	}
-	ow := utility.NewOutputWriterWithMap(map[string]string{"id": db.ID, "name": db.Name})
+	ow := utility.NewOutputWriterWithMap(cancelledVersionUpgradeFields(db, updated))
 	switch common.OutputFormat {
 	case "json":
 		ow.WriteSingleObjectJSON(common.PrettySet)
@@ -114,6 +115,23 @@ func runCancelVersionUpgrade(client *civogo.Client, db *civogo.Database) {
 		ow.WriteCustomOutput(common.OutputFields)
 	default:
 		fmt.Printf("The scheduled upgrade of %s is cancelled.\n", utility.Green(db.Name))
+	}
+}
+
+// cancelledVersionUpgradeFields is the json and custom output of a cancelled
+// upgrade: the database as the API returned it after the cancellation, so a
+// script sees the resulting state without a second call. version_upgrade is
+// empty when the database no longer reports an upgrade.
+func cancelledVersionUpgradeFields(db, updated *civogo.Database) map[string]string {
+	if updated == nil || updated.ID == "" {
+		updated = db
+	}
+	return map[string]string{
+		"id":               updated.ID,
+		"name":             updated.Name,
+		"status":           updated.Status,
+		"software_version": updated.SoftwareVersion,
+		"version_upgrade":  formatVersionUpgrade(updated.VersionUpgrade),
 	}
 }
 
