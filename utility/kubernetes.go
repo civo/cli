@@ -1,13 +1,71 @@
 package utility
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 
 	"github.com/civo/civogo"
 )
+
+// DefaultKubeConfigPath returns ~/.kube/config for the current user.
+func DefaultKubeConfigPath() (string, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(home, ".kube", "config"), nil
+}
+
+// ResolveKubeConfigWritePath picks a single file path to write or merge into.
+// An explicit path from --local-path / -p is used as-is (it is one file, not a
+// KUBECONFIG list — SplitList would wrongly truncate paths containing ":" on
+// Unix). Otherwise kubectl's $KUBECONFIG may list several files
+// (colon-separated on Unix, semicolon-separated on Windows); writes go to the
+// first non-empty entry. Falls back to defaultPath (usually ~/.kube/config).
+func ResolveKubeConfigWritePath(explicit, kubeconfigEnv, defaultPath string) string {
+	if explicit != "" {
+		return explicit
+	}
+	if kubeconfigEnv != "" {
+		parts := filepath.SplitList(kubeconfigEnv)
+		for _, p := range parts {
+			if p != "" {
+				return p
+			}
+		}
+	}
+	return defaultPath
+}
+
+// KubeConfigWritePath resolves where kubeconfig should be written for --save /
+// update-kubeconfig. explicit is --local-path / -p (a single file). When empty,
+// uses the first entry of $KUBECONFIG, then ~/.kube/config.
+func KubeConfigWritePath(explicit string) (string, error) {
+	defaultPath, err := DefaultKubeConfigPath()
+	if err != nil {
+		return "", err
+	}
+	return ResolveKubeConfigWritePath(explicit, os.Getenv("KUBECONFIG"), defaultPath), nil
+}
+
+// KubeConfigEnvContains reports whether path is one of the entries listed in
+// kubeconfigEnv ($KUBECONFIG). Used to warn before overwriting those files.
+func KubeConfigEnvContains(path, kubeconfigEnv string) bool {
+	if path == "" || kubeconfigEnv == "" {
+		return false
+	}
+	for _, p := range filepath.SplitList(kubeconfigEnv) {
+		if p != "" && p == path {
+			return true
+		}
+	}
+	return false
+}
 
 // ObtainKubeConfig is the function to get the kubeconfig from the cluster
 // and save to the file or merge with the existing one
@@ -53,18 +111,9 @@ func mergeConfigs(localKubeconfigPath string, k3sconfig []byte, switchContext bo
 	fmt.Printf("Merged with main kubernetes config: %s\n", Green(localKubeconfigPath))
 
 	// Merge the two kubeconfigs and read the output into 'data'
-	osResult := CheckOS()
-	var cmd *exec.Cmd
-
-	if osResult == "windows" {
-		os.Setenv("KUBECONFIG", fmt.Sprintf("%s;%s", file.Name(), localKubeconfigPath))
-		cmd = exec.Command("powershell", "kubectl", "config", "view", "--merge", "--flatten")
-	} else {
-		// Append KUBECONFIGS in ENV Vars
-		appendKubeConfigENV := fmt.Sprintf("KUBECONFIG=%s:%s", file.Name(), localKubeconfigPath)
-		cmd = exec.Command("kubectl", "config", "view", "--merge", "--flatten")
-		cmd.Env = append(os.Environ(), appendKubeConfigENV)
-	}
+	kubeconfig := strings.Join([]string{file.Name(), localKubeconfigPath}, string(os.PathListSeparator))
+	cmd := exec.Command("kubectl", "config", "view", "--merge", "--flatten")
+	cmd.Env = append(os.Environ(), "KUBECONFIG="+kubeconfig)
 
 	data, err := cmd.Output()
 	if err != nil {
@@ -104,25 +153,22 @@ func writeConfig(path string, data []byte, suppressMessage bool, mergeConfigs bo
 		}
 	}
 
-	// we check if the .kube dir is present
-	checkKubeDir()
+	if err := checkKubeDir(); err != nil {
+		return err
+	}
 
-	var _, err = os.Stat(path)
-
-	// create file if not exists
-	if os.IsNotExist(err) {
-		var file, err = os.Create(path)
-		if err != nil {
-			Error("%s", err.Error())
+	// $KUBECONFIG (or --local-path) may point at a file whose parent directory
+	// does not exist yet; create it before writing.
+	if dir := filepath.Dir(path); dir != "" && dir != "." {
+		if mkdirErr := os.MkdirAll(dir, 0700); mkdirErr != nil {
+			return mkdirErr
 		}
-		defer file.Close()
 	}
 
-	writeErr := os.WriteFile(path, data, 0600)
-	if writeErr != nil {
-		return writeErr
+	if err := os.Chmod(path, 0600); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
 	}
-	return nil
+	return os.WriteFile(path, data, 0600)
 }
 
 // checkAppPlan is the function to verify if the application to be installed in the cluster
@@ -253,31 +299,23 @@ func find(slice []string, val string) (int, bool) {
 
 // switchKubernetesContext function to change automatic to the context
 func switchKubernetesContext(context string) (bool, error) {
-	var cmd *exec.Cmd
-
-	if CheckOS() == "windows" {
-		cmd = exec.Command("powershell", "kubectl", "config", "use-context", context)
-	} else {
-		cmd = exec.Command("kubectl", "config", "use-context", context)
-	}
-
-	_, err := cmd.Output()
+	_, err := exec.Command("kubectl", "config", "use-context", context).Output()
 	if err != nil {
 		return false, fmt.Errorf("could not change to the context: (%s) %s", context, err)
 	}
 	return true, nil
 }
 
-func checkKubeDir() {
+func checkKubeDir() error {
 	home, err := os.UserHomeDir()
 	if err != nil {
-		Error("%s", err)
-		os.Exit(1)
+		return err
 	}
 
-	if _, err := os.Stat(fmt.Sprintf("%s/.kube/", home)); os.IsNotExist(err) {
-		_ = os.Mkdir(fmt.Sprintf("%s/.kube/", home), 0755)
+	if err := os.Mkdir(filepath.Join(home, ".kube"), 0700); err != nil && !errors.Is(err, fs.ErrExist) {
+		return err
 	}
+	return nil
 }
 
 // RemoveNodePool is a utility function to remove node pool from a kuberentes cluster
