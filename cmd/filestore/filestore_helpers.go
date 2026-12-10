@@ -1,0 +1,342 @@
+package filestore
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/briandowns/spinner"
+	"github.com/civo/civogo"
+	"github.com/civo/cli/common"
+	"github.com/civo/cli/config"
+	"github.com/civo/cli/utility"
+	"golang.org/x/term"
+)
+
+// maxShareSizeGB is the largest share the API accepts, in GiB.
+const maxShareSizeGB = 102400
+
+// newClient builds the v3 client for the current region, or exits.
+var newClient = func() *civogo.Client {
+	utility.EnsureCurrentRegion()
+	client, err := config.CivoAPIClient()
+	if err != nil {
+		utility.Error("Creating the connection to Civo's API failed with %s", err)
+		os.Exit(1)
+	}
+	if common.RegionSet != "" {
+		client.Region = common.RegionSet
+	}
+	return client
+}
+
+// listNetworks prints the network connections of the filestore ref, or says
+// on stderr that there are none. Errors are returned, never read as empty.
+func listNetworks(client *civogo.Client, ref string, stderr io.Writer) error {
+	fs, err := resolveFilestore(client, ref)
+	if err != nil {
+		return err
+	}
+	items, err := allConnections(client, fs.ID)
+	if err != nil {
+		return err
+	}
+	if len(items) == 0 {
+		_, err := fmt.Fprintf(stderr, "Filestore %s has no network connections.\n", ref)
+		return err
+	}
+	connectionOutput(items).FinishAndPrintOutput()
+	return nil
+}
+
+// listShares is listNetworks for shares.
+func listShares(client *civogo.Client, ref string, stderr io.Writer) error {
+	fs, err := resolveFilestore(client, ref)
+	if err != nil {
+		return err
+	}
+	items, err := allShares(client, fs.ID)
+	if err != nil {
+		return err
+	}
+	if len(items) == 0 {
+		_, err := fmt.Fprintf(stderr, "Filestore %s has no shares.\n", ref)
+		return err
+	}
+	shareOutput(items, false).FinishAndPrintOutput()
+	return nil
+}
+
+// fail prints err and exits non-zero.
+func fail(err error) {
+	utility.Error("%s", err)
+	os.Exit(1)
+}
+
+// parseSizeGB checks a share size in GiB.
+func parseSizeGB(value string) (int64, error) {
+	n, err := strconv.ParseInt(strings.TrimSpace(value), 10, 64)
+	if err != nil {
+		return 0, fmt.Errorf("invalid size %q, use a whole number of GiB between 1 and %d", value, maxShareSizeGB)
+	}
+	if n < 1 || n > maxShareSizeGB {
+		return 0, fmt.Errorf("invalid size %d, must be between 1 and %d GiB", n, maxShareSizeGB)
+	}
+	return n, nil
+}
+
+// parseProtocols turns --protocols values such as "nfsv3,NFSv4" into API
+// protocols, dropping duplicates.
+func parseProtocols(values []string) ([]string, error) {
+	var out []string
+	seen := map[string]bool{}
+	for _, v := range values {
+		p := strings.ToLower(strings.TrimSpace(v))
+		if p != civogo.FilestoreProtocolNFSv3 && p != civogo.FilestoreProtocolNFSv4 {
+			return nil, fmt.Errorf("invalid protocol %q, use nfsv3 and/or nfsv4", v)
+		}
+		if !seen[p] {
+			seen[p] = true
+			out = append(out, p)
+		}
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("at least one protocol is required, use --protocols nfsv3 and/or nfsv4")
+	}
+	return out, nil
+}
+
+func hasProtocol(protocols []string, want string) bool {
+	for _, p := range protocols {
+		if p == want {
+			return true
+		}
+	}
+	return false
+}
+
+func formatProtocols(protocols []string) string {
+	names := make([]string, 0, len(protocols))
+	for _, p := range protocols {
+		switch p {
+		case civogo.FilestoreProtocolNFSv3:
+			names = append(names, "NFSv3")
+		case civogo.FilestoreProtocolNFSv4:
+			names = append(names, "NFSv4")
+		default:
+			names = append(names, p)
+		}
+	}
+	return strings.Join(names, ",")
+}
+
+func formatGB(gb int64) string {
+	if gb == 0 {
+		return ""
+	}
+	return strconv.FormatInt(gb, 10) + " GiB"
+}
+
+// resolveFilestore gets a filestore by label or ID; the API resolves both.
+func resolveFilestore(client *civogo.Client, ref string) (*civogo.Filestore, error) {
+	fs, err := client.GetFilestore(ref)
+	if err != nil {
+		if errors.Is(err, civogo.FilestoreNotFoundError) {
+			return nil, fmt.Errorf("filestore %q not found in this region: %w", ref, err)
+		}
+		return nil, err
+	}
+	return fs, nil
+}
+
+// findShare resolves a share by ID or label. Labels are not unique, so more
+// than one match is an error rather than a guess.
+func findShare(client *civogo.Client, filestoreID, ref string) (*civogo.FilestoreShare, error) {
+	list, err := client.ListFilestoreShares(filestoreID)
+	if err != nil {
+		return nil, err
+	}
+	var matches []civogo.FilestoreShare
+	for _, s := range list.Items {
+		if ref != "" && (s.ID == ref || s.Label == ref) {
+			matches = append(matches, s)
+		}
+	}
+	switch len(matches) {
+	case 0:
+		return nil, fmt.Errorf("share %q not found in this filestore", ref)
+	case 1:
+		return &matches[0], nil
+	}
+	ids := make([]string, len(matches))
+	for i, m := range matches {
+		ids[i] = m.ID
+	}
+	return nil, fmt.Errorf("more than one share matches %q (%s), use the share ID", ref, strings.Join(ids, ", "))
+}
+
+// findConnection resolves a network connection by its ID or its network ID.
+func findConnection(client *civogo.Client, filestoreID, ref string) (*civogo.FilestoreNetworkConnection, error) {
+	items, err := allConnections(client, filestoreID)
+	if err != nil {
+		return nil, err
+	}
+	var matches []civogo.FilestoreNetworkConnection
+	for _, c := range items {
+		if ref != "" && (c.ID == ref || c.NetworkID == ref) {
+			matches = append(matches, c)
+		}
+	}
+	switch len(matches) {
+	case 0:
+		return nil, fmt.Errorf("network connection %q not found on this filestore", ref)
+	case 1:
+		return &matches[0], nil
+	}
+	ids := make([]string, len(matches))
+	for i, m := range matches {
+		ids[i] = m.ID
+	}
+	return nil, fmt.Errorf("more than one network connection matches %q (%s), use the connection ID", ref, strings.Join(ids, ", "))
+}
+
+func allFilestores(client *civogo.Client) ([]civogo.Filestore, error) {
+	list, err := client.ListFilestores()
+	if err != nil {
+		return nil, err
+	}
+	return list.Items, nil
+}
+
+func allShares(client *civogo.Client, filestoreID string) ([]civogo.FilestoreShare, error) {
+	list, err := client.ListFilestoreShares(filestoreID)
+	if err != nil {
+		return nil, err
+	}
+	return list.Items, nil
+}
+
+func allConnections(client *civogo.Client, filestoreID string) ([]civogo.FilestoreNetworkConnection, error) {
+	list, err := client.ListFilestoreNetworkConnections(filestoreID)
+	if err != nil {
+		return nil, err
+	}
+	return list.Items, nil
+}
+
+// Output builders. Each adds one line per item; detail adds the long-form columns.
+
+func filestoreOutput(items []civogo.Filestore, detail bool) *utility.OutputWriter {
+	ow := utility.NewOutputWriter()
+	for _, f := range items {
+		ow.StartLine()
+		ow.AppendDataWithLabel("id", f.ID, "ID")
+		ow.AppendDataWithLabel("label", f.Label, "Label")
+		ow.AppendDataWithLabel("region", f.Region, "Region")
+		ow.AppendDataWithLabel("status", f.Status, "Status")
+		ow.AppendDataWithLabel("used", formatGB(f.LogicalCapacityGB), "Used")
+		ow.AppendDataWithLabel("created_at", f.CreatedAt, "Created")
+		if detail {
+			ow.AppendDataWithLabel("account_id", f.AccountID, "Account ID")
+		}
+	}
+	return ow
+}
+
+func shareOutput(items []civogo.FilestoreShare, detail bool) *utility.OutputWriter {
+	ow := utility.NewOutputWriter()
+	for _, s := range items {
+		ow.StartLine()
+		ow.AppendDataWithLabel("id", s.ID, "ID")
+		ow.AppendDataWithLabel("label", s.Label, "Label")
+		ow.AppendDataWithLabel("path", s.Path, "Path")
+		ow.AppendDataWithLabel("protocols", formatProtocols(s.Protocols), "Protocols")
+		ow.AppendDataWithLabel("size", formatGB(s.SizeGB), "Size")
+		ow.AppendDataWithLabel("used", formatGB(s.LogicalCapacityGB), "Used")
+		ow.AppendDataWithLabel("status", s.Status, "Status")
+		if detail {
+			ow.AppendDataWithLabel("nfsv3_alias", s.NFSv3Alias, "NFSv3 Alias")
+			ow.AppendDataWithLabel("mount_path", s.MountPath, "NFSv3 Mount Path")
+			ow.AppendDataWithLabel("filestore_id", s.FilestoreID, "Filestore ID")
+			ow.AppendDataWithLabel("region", s.Region, "Region")
+			ow.AppendDataWithLabel("account_id", s.AccountID, "Account ID")
+			ow.AppendDataWithLabel("created_at", s.CreatedAt, "Created")
+			ow.AppendDataWithLabel("capacity_last_reported_at", s.CapacityLastReportedAt, "Capacity Reported")
+		}
+	}
+	return ow
+}
+
+func connectionOutput(items []civogo.FilestoreNetworkConnection) *utility.OutputWriter {
+	ow := utility.NewOutputWriter()
+	for _, c := range items {
+		ow.StartLine()
+		ow.AppendDataWithLabel("id", c.ID, "ID")
+		ow.AppendDataWithLabel("filestore_id", c.FilestoreID, "Filestore ID")
+		ow.AppendDataWithLabel("network_id", c.NetworkID, "Network ID")
+		ow.AppendDataWithLabel("mount_ip", c.MountIP, "Mount IP")
+		ow.AppendDataWithLabel("status", c.Status, "Status")
+		ow.AppendDataWithLabel("created_at", c.CreatedAt, "Created")
+	}
+	return ow
+}
+
+// printOne writes a single object in the format chosen with --output.
+func printOne(ow *utility.OutputWriter) {
+	switch common.OutputFormat {
+	case common.OutputFormatJSON:
+		ow.WriteMultipleObjectsJSON(common.PrettySet)
+	case common.OutputFormatCustom:
+		ow.WriteCustomOutput(common.OutputFields)
+	default:
+		ow.WriteKeyValues()
+	}
+}
+
+// waitSettings controls waitUntil.
+type waitSettings struct {
+	interval, timeout time.Duration
+	sleep             func(time.Duration)
+	now               func() time.Time
+}
+
+var defaultWait = waitSettings{interval: 3 * time.Second, timeout: 15 * time.Minute, sleep: time.Sleep, now: time.Now}
+
+// waitUntil polls until status is ready, failing on "failed", a poll error or
+// the timeout. A poll error is returned, never treated as "not ready yet".
+func waitUntil(w waitSettings, what, ready, failed string, poll func() (string, error)) error {
+	deadline := w.now().Add(w.timeout)
+	for {
+		status, err := poll()
+		if err != nil {
+			return fmt.Errorf("could not check whether %s is ready: %w", what, err)
+		}
+		switch status {
+		case ready:
+			return nil
+		case failed:
+			return fmt.Errorf("%s failed to become ready", what)
+		}
+		if !w.now().Before(deadline) {
+			return fmt.Errorf("%s is still %s after %s", what, status, w.timeout)
+		}
+		w.sleep(w.interval)
+	}
+}
+
+// startSpinner shows a spinner on stderr while waiting, only on a terminal.
+// It returns the function that stops it.
+func startSpinner(prefix string) func() {
+	if !term.IsTerminal(int(os.Stderr.Fd())) {
+		return func() {}
+	}
+	s := spinner.New(spinner.CharSets[9], 100*time.Millisecond)
+	s.Writer = os.Stderr
+	s.Prefix = prefix
+	s.Start()
+	return s.Stop
+}

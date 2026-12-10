@@ -1,0 +1,450 @@
+package filestore
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/civo/civogo"
+	"github.com/civo/cli/common"
+	"github.com/civo/cli/utility"
+	"github.com/spf13/cobra"
+)
+
+// fakeAPI serves canned v2 JSON keyed by "path?page" and records requests.
+type fakeAPI struct {
+	mu       sync.Mutex
+	requests []*http.Request
+	pages    map[string]string
+	status   map[string]int
+}
+
+func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	f.requests = append(f.requests, r)
+	f.mu.Unlock()
+	page := r.URL.Query().Get("page")
+	if page == "" {
+		page = "1"
+	}
+	key := r.URL.Path + "?" + page
+	if code, ok := f.status[key]; ok {
+		w.WriteHeader(code)
+		_, _ = w.Write([]byte(`{"code":"filestore_internal_error","reason":"boom"}`))
+		return
+	}
+	body, ok := f.pages[key]
+	if !ok {
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(`{"code":"filestore_not_found","reason":"not found"}`))
+		return
+	}
+	_, _ = w.Write([]byte(body))
+}
+
+func clientFor(t *testing.T, api *fakeAPI) (*fakeAPI, *civogo.Client) {
+	t.Helper()
+	srv := httptest.NewServer(api)
+	t.Cleanup(srv.Close)
+	c, err := civogo.NewClientForTestingWithServer(srv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return api, c
+}
+
+func pageOf(page, pages int, items string) string {
+	return fmt.Sprintf(`{"page":%d,"per_page":100,"pages":%d,"items":[%s]}`, page, pages, items)
+}
+
+func filestoreJSON(id, label string) string {
+	return fmt.Sprintf(`{"account_id":"acc-1","created_at":"2026-01-02T03:04:05Z","id":%q,"label":%q,"logical_capacity_gb":7,"region":"lon1","status":"ready"}`, id, label)
+}
+
+func shareJSON(id, label string) string {
+	return fmt.Sprintf(`{"account_id":"acc-1","capacity_last_reported_at":"2026-01-03T00:00:00Z","created_at":"2026-01-02T03:04:05Z","filestore_id":"fs-1","id":%q,"label":%q,"logical_capacity_gb":3,"mount_path":"/alias","nfsv3_alias":"/alias","path":"/data","protocols":["nfsv3","nfsv4"],"region":"lon1","size_gb":10,"status":"ready"}`, id, label)
+}
+
+func connJSON(id, net string) string {
+	return fmt.Sprintf(`{"created_at":"2026-01-02T03:04:05Z","filestore_id":"fs-1","id":%q,"mount_ip":"10.0.0.5","network_id":%q,"status":"ready"}`, id, net)
+}
+
+func twoPageShares() *fakeAPI {
+	return &fakeAPI{pages: map[string]string{
+		"/v2/filestores/fs-1/shares?1": pageOf(1, 2, shareJSON("sh-1", "alpha")),
+		"/v2/filestores/fs-1/shares?2": pageOf(2, 2, shareJSON("sh-2", "beta")+","+shareJSON("sh-3", "dup")+","+shareJSON("sh-4", "dup")),
+	}}
+}
+
+func TestParseSizeGB(t *testing.T) {
+	for in, want := range map[string]int64{"1": 1, " 10 ": 10, "102400": 102400} {
+		got, err := parseSizeGB(in)
+		if err != nil || got != want {
+			t.Errorf("parseSizeGB(%q) = %d, %v; want %d", in, got, err, want)
+		}
+	}
+	for _, bad := range []string{"", "abc", "0", "-5", "102401", "1.5", "10GiB", "99999999999999999999"} {
+		if got, err := parseSizeGB(bad); err == nil {
+			t.Errorf("parseSizeGB(%q) = %d, want an error", bad, got)
+		}
+	}
+}
+
+func TestParseProtocols(t *testing.T) {
+	got, err := parseProtocols([]string{"NFSv4", " nfsv3", "nfsv4"})
+	if err != nil || len(got) != 2 || got[0] != civogo.FilestoreProtocolNFSv4 || got[1] != civogo.FilestoreProtocolNFSv3 {
+		t.Errorf("unexpected protocols %v, %v", got, err)
+	}
+	for _, bad := range [][]string{nil, {}, {"nfsv5"}, {"nfsv4", ""}} {
+		if got, err := parseProtocols(bad); err == nil {
+			t.Errorf("parseProtocols(%v) = %v, want an error", bad, got)
+		}
+	}
+}
+
+func TestAllFilestoresPaginatesAndAuthenticates(t *testing.T) {
+	api := &fakeAPI{pages: map[string]string{
+		"/v2/filestores?1": pageOf(1, 2, filestoreJSON("fs-1", "one")),
+		"/v2/filestores?2": pageOf(2, 2, filestoreJSON("fs-2", "two")),
+	}}
+	api, c := clientFor(t, api)
+	items, err := allFilestores(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 2 || items[1].Label != "two" {
+		t.Fatalf("expected both pages, got %+v", items)
+	}
+	for _, r := range api.requests {
+		if r.Header.Get("Authorization") != "bearer TEST-API-KEY" {
+			t.Errorf("request without the API key: %s", r.URL)
+		}
+		if got := r.URL.Query().Get("region"); got != "TEST" {
+			t.Errorf("region sent as %q, want TEST", got)
+		}
+	}
+}
+
+func TestFilestoreOutputCarriesWireFields(t *testing.T) {
+	api := &fakeAPI{pages: map[string]string{
+		"/v2/filestores?1": pageOf(1, 1, filestoreJSON("fs-1", "one")),
+	}}
+	_, c := clientFor(t, api)
+	items, err := allFilestores(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ow := filestoreOutput(items, true)
+	want := map[string]string{"id": "fs-1", "label": "one", "region": "lon1", "status": "ready", "used": "7 GiB", "created_at": "2026-01-02T03:04:05Z", "account_id": "acc-1"}
+	assertOutput(t, ow, want)
+	if got := strings.Join(ow.Labels[:6], "|"); got != "ID|Label|Region|Status|Used|Created" {
+		t.Errorf("unexpected table headers %q", got)
+	}
+}
+
+func assertOutput(t *testing.T, ow *utility.OutputWriter, want map[string]string) {
+	t.Helper()
+	ow.StartLine()
+	if len(ow.Values) != 1 {
+		t.Fatalf("expected one row, got %d", len(ow.Values))
+	}
+	got := map[string]string{}
+	for i, k := range ow.Keys {
+		got[k] = ow.Values[0][i]
+	}
+	for k, v := range want {
+		if got[k] != v {
+			t.Errorf("field %s = %q, want %q", k, got[k], v)
+		}
+	}
+}
+
+func TestShareOutputCarriesWireFields(t *testing.T) {
+	_, c := clientFor(t, twoPageShares())
+	items, err := allShares(c, "fs-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 4 {
+		t.Fatalf("expected 4 shares across 2 pages, got %d", len(items))
+	}
+	ow := shareOutput(items[:1], true)
+	assertOutput(t, ow, map[string]string{
+		"id": "sh-1", "label": "alpha", "path": "/data", "protocols": "NFSv3,NFSv4", "size": "10 GiB", "used": "3 GiB", "status": "ready",
+		"nfsv3_alias": "/alias", "mount_path": "/alias", "filestore_id": "fs-1", "region": "lon1", "account_id": "acc-1",
+		"created_at": "2026-01-02T03:04:05Z", "capacity_last_reported_at": "2026-01-03T00:00:00Z",
+	})
+}
+
+func TestFindShare(t *testing.T) {
+	_, c := clientFor(t, twoPageShares())
+
+	// The target is on page 2.
+	s, err := findShare(c, "fs-1", "beta")
+	if err != nil || s.ID != "sh-2" {
+		t.Fatalf("by label: %+v, %v", s, err)
+	}
+	s, err = findShare(c, "fs-1", "sh-1")
+	if err != nil || s.Label != "alpha" {
+		t.Fatalf("by ID: %+v, %v", s, err)
+	}
+	if s, err := findShare(c, "fs-1", "nope"); err == nil || !strings.Contains(err.Error(), "not found") {
+		t.Errorf("expected not found, got %+v, %v", s, err)
+	}
+	if s, err := findShare(c, "fs-1", ""); err == nil {
+		t.Errorf("an empty reference must not match, got %+v", s)
+	}
+	s, err = findShare(c, "fs-1", "dup")
+	if err == nil || s != nil || !strings.Contains(err.Error(), "more than one") || !strings.Contains(err.Error(), "sh-3") || !strings.Contains(err.Error(), "sh-4") {
+		t.Errorf("expected an ambiguity error naming both IDs, got %+v, %v", s, err)
+	}
+}
+
+func TestFindShareListFailureIsNotNotFound(t *testing.T) {
+	api := twoPageShares()
+	api.status = map[string]int{"/v2/filestores/fs-1/shares?2": 500}
+	_, c := clientFor(t, api)
+	_, err := findShare(c, "fs-1", "alpha")
+	if err == nil || strings.Contains(err.Error(), "not found in this filestore") {
+		t.Errorf("a failed page must surface as the API error, got %v", err)
+	}
+}
+
+func TestFindConnection(t *testing.T) {
+	conn := connJSON
+	api := &fakeAPI{pages: map[string]string{
+		"/v2/filestores/fs-1/networks?1": pageOf(1, 2, conn("c-1", "net-a")),
+		"/v2/filestores/fs-1/networks?2": pageOf(2, 2, conn("c-2", "net-b")+","+conn("c-3", "net-b")),
+	}}
+	_, c := clientFor(t, api)
+	if got, err := findConnection(c, "fs-1", "net-b"); err == nil {
+		t.Errorf("two connections on one network must be ambiguous, got %+v", got)
+	}
+	got, err := findConnection(c, "fs-1", "c-2")
+	if err != nil || got.NetworkID != "net-b" {
+		t.Fatalf("by ID: %+v, %v", got, err)
+	}
+	got, err = findConnection(c, "fs-1", "net-a")
+	if err != nil || got.ID != "c-1" {
+		t.Fatalf("by network ID: %+v, %v", got, err)
+	}
+	if _, err := findConnection(c, "fs-1", "zzz"); err == nil {
+		t.Error("expected not found")
+	}
+	items, err := allConnections(c, "fs-1")
+	if err != nil || len(items) != 3 {
+		t.Fatalf("expected 3 connections, got %d, %v", len(items), err)
+	}
+	assertOutput(t, connectionOutput(items[:1]), map[string]string{"id": "c-1", "filestore_id": "fs-1", "network_id": "net-a", "mount_ip": "10.0.0.5", "status": "ready", "created_at": "2026-01-02T03:04:05Z"})
+}
+
+func TestResolveFilestoreNotFound(t *testing.T) {
+	_, c := clientFor(t, &fakeAPI{})
+	if _, err := resolveFilestore(c, "missing"); err == nil || !strings.Contains(err.Error(), "not found") {
+		t.Errorf("expected a not found error, got %v", err)
+	}
+}
+
+func TestResolveFilestoreWrapsNotFoundOnly(t *testing.T) {
+	_, c := clientFor(t, &fakeAPI{status: map[string]int{"/v2/filestores/boom?1": 500}})
+	if _, err := resolveFilestore(c, "boom"); err == nil || strings.Contains(err.Error(), "not found in this region") || errors.Is(err, civogo.FilestoreNotFoundError) {
+		t.Errorf("a server error must not read as not found, got %v", err)
+	}
+	if _, err := resolveFilestore(c, "missing"); !errors.Is(err, civogo.FilestoreNotFoundError) {
+		t.Errorf("expected the wrapped not-found error, got %v", err)
+	}
+}
+
+func TestWaitUntil(t *testing.T) {
+	now := time.Unix(0, 0)
+	w := waitSettings{interval: time.Second, timeout: 5 * time.Second, sleep: func(d time.Duration) { now = now.Add(d) }, now: func() time.Time { return now }}
+	seq := func(statuses ...string) func() (string, error) {
+		i := 0
+		return func() (string, error) {
+			s := statuses[min(i, len(statuses)-1)]
+			i++
+			return s, nil
+		}
+	}
+	if err := waitUntil(w, "x", "READY", "FAILED", seq("PENDING", "READY")); err != nil {
+		t.Errorf("ready: %v", err)
+	}
+	if err := waitUntil(w, "x", "READY", "FAILED", seq("PENDING", "FAILED")); err == nil || !strings.Contains(err.Error(), "failed") {
+		t.Errorf("failed: %v", err)
+	}
+	if err := waitUntil(w, "x", "READY", "FAILED", seq("PENDING")); err == nil || !strings.Contains(err.Error(), "still") {
+		t.Errorf("timeout: %v", err)
+	}
+	boom := errors.New("boom")
+	if err := waitUntil(w, "x", "READY", "FAILED", func() (string, error) { return "", boom }); !errors.Is(err, boom) {
+		t.Errorf("poll error must surface, got %v", err)
+	}
+}
+
+// listAPI serves filestore "mine" (fs-1) with the given child list bodies;
+// an empty body leaves that path unserved (404).
+func listAPI(networks, shares string) *fakeAPI {
+	api := &fakeAPI{pages: map[string]string{"/v2/filestores/mine?1": filestoreJSON("fs-1", "mine")}}
+	if networks != "" {
+		api.pages["/v2/filestores/fs-1/networks?1"] = networks
+	}
+	if shares != "" {
+		api.pages["/v2/filestores/fs-1/shares?1"] = shares
+	}
+	return api
+}
+
+const (
+	emptyNetworks = `{"page":1,"per_page":100,"pages":1,"items":[]}`
+	emptyShares   = `{"page":1,"per_page":100,"pages":1,"items":[]}`
+	genericEmpty  = "No resources found"
+)
+
+// capture runs fn with os.Stdout and os.Stderr redirected and returns both.
+func capture(t *testing.T, fn func()) (stdout, stderr string) {
+	t.Helper()
+	oldOut, oldErr := os.Stdout, os.Stderr
+	outR, outW, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	errR, errW, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.Stdout, os.Stderr = outW, errW
+	done := make(chan [2]string)
+	go func() {
+		var o, e bytes.Buffer
+		cp := make(chan struct{})
+		go func() {
+			if _, err := io.Copy(&e, errR); err != nil {
+				t.Error(err)
+			}
+			close(cp)
+		}()
+		if _, err := io.Copy(&o, outR); err != nil {
+			t.Error(err)
+		}
+		<-cp
+		done <- [2]string{o.String(), e.String()}
+	}()
+	func() {
+		defer func() { os.Stdout, os.Stderr = oldOut, oldErr }()
+		fn()
+	}()
+	if err := outW.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := errW.Close(); err != nil {
+		t.Fatal(err)
+	}
+	r := <-done
+	return r[0], r[1]
+}
+
+func TestListEmptyNamesTheFilestore(t *testing.T) {
+	cases := []struct {
+		name string
+		list func(*civogo.Client, string, io.Writer) error
+		api  *fakeAPI
+		want string
+	}{
+		{"network", listNetworks, listAPI(emptyNetworks, ""), "Filestore mine has no network connections.\n"},
+		{"share", listShares, listAPI("", emptyShares), "Filestore mine has no shares.\n"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, c := clientFor(t, tc.api)
+			var stderr bytes.Buffer
+			stdout, _ := capture(t, func() {
+				if err := tc.list(c, "mine", &stderr); err != nil {
+					t.Error(err)
+				}
+			})
+			if stderr.String() != tc.want {
+				t.Errorf("stderr = %q, want %q", stderr.String(), tc.want)
+			}
+			if strings.Contains(stderr.String(), genericEmpty) || stdout != "" {
+				t.Errorf("generic message or stdout output: stderr %q stdout %q", stderr.String(), stdout)
+			}
+		})
+	}
+}
+
+func TestListFailureIsAnErrorNotEmpty(t *testing.T) {
+	notFound := listAPI(emptyNetworks, emptyShares)
+	delete(notFound.pages, "/v2/filestores/mine?1")
+	netErr := listAPI("", emptyShares)
+	netErr.status = map[string]int{"/v2/filestores/fs-1/networks?1": 500}
+	shareErr := listAPI(emptyNetworks, "")
+	shareErr.status = map[string]int{"/v2/filestores/fs-1/shares?1": 500}
+	cases := []struct {
+		name string
+		list func(*civogo.Client, string, io.Writer) error
+		api  *fakeAPI
+	}{
+		{"network filestore not found", listNetworks, notFound},
+		{"share filestore not found", listShares, notFound},
+		{"network list 500", listNetworks, netErr},
+		{"share list 500", listShares, shareErr},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, c := clientFor(t, tc.api)
+			var stderr bytes.Buffer
+			if err := tc.list(c, "mine", &stderr); err == nil {
+				t.Error("expected an error")
+			}
+			if stderr.Len() != 0 {
+				t.Errorf("an error must not also print an empty-list message, got %q", stderr.String())
+			}
+		})
+	}
+}
+
+func TestListNonEmptyUnchanged(t *testing.T) {
+	api := listAPI(pageOf(1, 1, connJSON("c-1", "net-a")), pageOf(1, 1, shareJSON("sh-1", "alpha")))
+	_, c := clientFor(t, api)
+	for name, list := range map[string]func(*civogo.Client, string, io.Writer) error{"network": listNetworks, "share": listShares} {
+		var stderr bytes.Buffer
+		stdout, _ := capture(t, func() {
+			if err := list(c, "mine", &stderr); err != nil {
+				t.Error(err)
+			}
+		})
+		if stderr.Len() != 0 || !strings.Contains(stdout, "ID") {
+			t.Errorf("%s: want a table on stdout and nothing on stderr, got stdout %q stderr %q", name, stdout, stderr.String())
+		}
+	}
+}
+
+// The real commands, with the client pointed at the fake API.
+func TestListCommandsEmptyThroughRun(t *testing.T) {
+	_, c := clientFor(t, listAPI(emptyNetworks, emptyShares))
+	old := newClient
+	newClient = func() *civogo.Client { return c }
+	t.Cleanup(func() { newClient = old })
+	for _, format := range []string{common.OutputFormatHuman, common.OutputFormatJSON, common.OutputFormatCustom} {
+		oldFormat := common.OutputFormat
+		common.OutputFormat = format
+		t.Cleanup(func() { common.OutputFormat = oldFormat })
+		for cmd, want := range map[*cobra.Command]string{
+			networkListCmd: "Filestore mine has no network connections.\n",
+			shareListCmd:   "Filestore mine has no shares.\n",
+		} {
+			stdout, stderr := capture(t, func() { cmd.Run(cmd, []string{"mine"}) })
+			if stdout != "" || stderr != want {
+				t.Errorf("format %q: stdout %q stderr %q, want empty and %q", format, stdout, stderr, want)
+			}
+		}
+	}
+}
