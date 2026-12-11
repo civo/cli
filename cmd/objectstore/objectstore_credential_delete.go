@@ -46,6 +46,8 @@ var objectStoreCredentialDeleteCmd = &cobra.Command{
 					utility.Error("sorry we found more than one Object Store credential with that name in your account")
 					os.Exit(1)
 				}
+				utility.Error("%s", err)
+				os.Exit(1)
 			}
 			objectStoreCredsList = append(objectStoreCredsList, utility.Resource{ID: credential.ID, Name: credential.Name})
 		} else {

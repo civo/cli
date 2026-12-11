@@ -43,6 +43,8 @@ var vpcFirewallRuleRemoveCmd = &cobra.Command{
 				utility.Error("sorry we found more than one VPC firewall with that name in your account")
 				os.Exit(1)
 			}
+			utility.Error("%s", err)
+			os.Exit(1)
 		}
 
 		if len(args) == 2 {
@@ -56,6 +58,8 @@ var vpcFirewallRuleRemoveCmd = &cobra.Command{
 					utility.Error("sorry we found more than one VPC firewall rule in your account")
 					os.Exit(1)
 				}
+				utility.Error("%s", err)
+				os.Exit(1)
 			}
 			vpcFirewallRuleResourceList = append(vpcFirewallRuleResourceList, utility.Resource{ID: rule.ID, Name: rule.Label})
 		} else {

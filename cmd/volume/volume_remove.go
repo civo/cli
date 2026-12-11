@@ -49,6 +49,8 @@ var volumeRemoveCmd = &cobra.Command{
 					utility.Error("sorry we found more than one volume with that value in your account")
 					os.Exit(1)
 				}
+				utility.Error("%s", err)
+				os.Exit(1)
 			}
 			volumesList = append(volumesList, utility.Resource{ID: volume.ID, Name: volume.Name})
 		} else {
