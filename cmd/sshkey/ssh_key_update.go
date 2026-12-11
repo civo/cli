@@ -40,6 +40,7 @@ civo ip rename "1234-68gyd-8knw9" new-keys`,
 				os.Exit(1)
 			} else {
 				utility.Error("%s", err)
+				os.Exit(1)
 			}
 		}
 

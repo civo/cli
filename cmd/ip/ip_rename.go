@@ -42,6 +42,7 @@ civo ip rename <ip id> server-2 `,
 				os.Exit(1)
 			} else {
 				utility.Error("%s", err)
+				os.Exit(1)
 			}
 		}
 

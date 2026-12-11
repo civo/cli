@@ -45,6 +45,8 @@ civo ip Unassign <ip id>`,
 				utility.Error("%s", err)
 				os.Exit(1)
 			}
+			utility.Error("%s", err)
+			os.Exit(1)
 		}
 		if utility.UserConfirmedUnassign("ip", common.DefaultYes, ip.Name) {
 			_, err = client.UnassignIP(ip.ID, client.Region)

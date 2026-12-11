@@ -39,6 +39,8 @@ var sshKeyRemoveCmd = &cobra.Command{
 					utility.Error("sorry we found more than one SSH key with that value in your account")
 					os.Exit(1)
 				}
+				utility.Error("%s", err)
+				os.Exit(1)
 			}
 			sshList = append(sshList, utility.Resource{ID: sshKey.ID, Name: sshKey.Name})
 		} else {

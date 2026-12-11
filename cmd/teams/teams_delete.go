@@ -38,6 +38,8 @@ var teamsDeleteCmd = &cobra.Command{
 					utility.Error("sorry we found more than one team with that name in your organisation")
 					os.Exit(1)
 				}
+				utility.Error("%s", err)
+				os.Exit(1)
 			}
 			teamList = append(teamList, utility.Resource{ID: team.ID, Name: team.Name})
 		} else {

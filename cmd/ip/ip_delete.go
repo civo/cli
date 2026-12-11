@@ -45,6 +45,7 @@ Please make sure to delete your domains aren't pointed to it before deleting it.
 				os.Exit(1)
 			} else {
 				utility.Error("%s", err)
+				os.Exit(1)
 			}
 		}
 
