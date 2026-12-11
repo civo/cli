@@ -52,6 +52,8 @@ var vpcSubnetRemoveCmd = &cobra.Command{
 					utility.Error("sorry we found more than one VPC subnet with that name in your account")
 					os.Exit(1)
 				}
+				utility.Error("%s", err)
+				os.Exit(1)
 			}
 			vpcSubnetResourceList = append(vpcSubnetResourceList, utility.Resource{ID: subnet.ID, Name: subnet.Name})
 		} else {

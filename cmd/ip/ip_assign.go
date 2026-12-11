@@ -43,6 +43,7 @@ civo ip assign <ip id> --instance <instance ID>`,
 				os.Exit(1)
 			} else {
 				utility.Error("%s", err)
+				os.Exit(1)
 			}
 		}
 
@@ -56,6 +57,7 @@ civo ip assign <ip id> --instance <instance ID>`,
 				os.Exit(1)
 			} else {
 				utility.Error("%s", err)
+				os.Exit(1)
 			}
 		}
 
