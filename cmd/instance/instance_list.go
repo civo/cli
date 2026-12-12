@@ -15,7 +15,7 @@ import (
 
 var instanceListCmd = &cobra.Command{
 	Use:     "ls",
-	Example: `civo instance ls -o custom -f "ID: Name (PublicIP)"`,
+	Example: `civo instance ls -o custom -f "id: hostname (public_ip)"`,
 	Aliases: []string{"list", "all"},
 	Short:   "List instances",
 	Long: `List all current instances.

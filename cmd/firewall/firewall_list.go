@@ -22,8 +22,10 @@ If you wish to use a custom format, the available fields are:
 	* network
 	* rules_count
 	* instances_count
+	* clusters_count
+	* loadbalancer_count
 
-Example: civo firewall ls -o custom -f "ID: Name"`,
+Example: civo firewall ls -o custom -f "id: name"`,
 	Run: func(cmd *cobra.Command, args []string) {
 		utility.EnsureCurrentRegion()
 

@@ -13,7 +13,7 @@ import (
 var vpcNetworkListCmd = &cobra.Command{
 	Use:     "ls",
 	Aliases: []string{"list", "all"},
-	Example: `civo vpc network ls -o custom -f "ID: Label"`,
+	Example: `civo vpc network ls -o custom -f "id: label (cidr)"`,
 	Short:   "List VPC networks",
 	Long: `List all available VPC networks.
 If you wish to use a custom format, the available fields are:

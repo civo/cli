@@ -14,7 +14,7 @@ import (
 var vpcLoadBalancerListCmd = &cobra.Command{
 	Use:     "ls",
 	Aliases: []string{"list", "all"},
-	Example: `civo vpc loadbalancer ls -o custom -f "ID: Name"`,
+	Example: `civo vpc loadbalancer ls -o custom -f "id: name"`,
 	Short:   "List VPC load balancers",
 	Long: `List all VPC load balancers.
 If you wish to use a custom format, the available fields are:
@@ -25,7 +25,12 @@ If you wish to use a custom format, the available fields are:
 	* public_ip
 	* private_ip
 	* state
-	* backends`,
+	* backends
+	* firewall_id
+	* cluster_id
+	* external_traffic_policy
+	* session_affinity
+	* Backend IPs`,
 	Run: func(cmd *cobra.Command, args []string) {
 		utility.EnsureCurrentRegion()
 
