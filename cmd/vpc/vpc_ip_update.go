@@ -60,7 +60,7 @@ var vpcIPUpdateCmd = &cobra.Command{
 		case "json":
 			ow.WriteSingleObjectJSON(common.PrettySet)
 		case "custom":
-			ow.SkipCustomFieldsExit().WriteCustomOutput(common.OutputFields)
+			ow.WriteCustomOutput(common.OutputFields)
 		default:
 			fmt.Printf("Renamed VPC IP to %s with ID %s\n", utility.Green(vpcIPUpdateName), utility.Green(ip.ID))
 		}

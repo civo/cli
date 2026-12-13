@@ -98,7 +98,7 @@ var domainRecordRemoveCmd = &cobra.Command{
 					ow.WriteMultipleObjectsJSON(common.PrettySet)
 				}
 			case "custom":
-				ow.SkipCustomFieldsExit().WriteCustomOutput(common.OutputFields)
+				ow.WriteCustomOutput(common.OutputFields)
 			default:
 				fmt.Printf("The domain %s (%s) %s been deleted\n",
 					pluralize.Pluralize(len(domainRecordList), "record"),

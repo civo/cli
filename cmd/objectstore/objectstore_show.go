@@ -79,7 +79,7 @@ var objectStoreShowCmd = &cobra.Command{
 		case "json":
 			ow.WriteMultipleObjectsJSON(common.PrettySet)
 		case "custom":
-			ow.WriteCustomOutput(common.OutputFields)
+			ow.RequireValidCustomFields().WriteCustomOutput(common.OutputFields)
 		default:
 			ow.WriteKeyValues()
 			fmt.Printf("To access the secret key run: civo objectstore credential secret --access-key=%s\n", utility.Green(creds.AccessKeyID))

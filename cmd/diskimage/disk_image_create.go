@@ -123,7 +123,7 @@ var diskImageCreateCmd = &cobra.Command{
 		case "json":
 			ow.WriteSingleObjectJSON(common.PrettySet)
 		case "custom":
-			ow.SkipCustomFieldsExit().WriteCustomOutput(common.OutputFields)
+			ow.WriteCustomOutput(common.OutputFields)
 		default:
 			ow.WriteTable()
 		}

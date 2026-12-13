@@ -53,7 +53,7 @@ var kubernetesUpgradeCmd = &cobra.Command{
 		case "json":
 			ow.WriteSingleObjectJSON(common.PrettySet)
 		case "custom":
-			ow.SkipCustomFieldsExit().WriteCustomOutput(common.OutputFields)
+			ow.WriteCustomOutput(common.OutputFields)
 		default:
 			fmt.Printf("The kubernetes cluster %s has started upgrading to %s\n", utility.Green(kubernetesCluster.Name), utility.Green(kubernetesNewVersion))
 		}

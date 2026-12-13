@@ -62,7 +62,7 @@ Please make sure to delete your domains aren't pointed to it before deleting it.
 			case "json":
 				ow.WriteSingleObjectJSON(common.PrettySet)
 			case "custom":
-				ow.SkipCustomFieldsExit().WriteCustomOutput(common.OutputFields)
+				ow.WriteCustomOutput(common.OutputFields)
 			default:
 				fmt.Printf("IP called %s with ID %s was deleted\n", utility.Green(ip.Name), utility.Green(ip.ID))
 			}

@@ -98,7 +98,7 @@ var vpcNetworkRemoveCmd = &cobra.Command{
 					ow.WriteMultipleObjectsJSON(common.PrettySet)
 				}
 			case "custom":
-				ow.SkipCustomFieldsExit().WriteCustomOutput(common.OutputFields)
+				ow.WriteCustomOutput(common.OutputFields)
 			default:
 				fmt.Printf("The %s (%s) %s been deleted\n",
 					pluralize.Pluralize(len(vpcNetworkResourceList), "VPC network"),

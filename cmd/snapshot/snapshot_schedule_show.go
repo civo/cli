@@ -71,7 +71,7 @@ var snapshotScheduleShowCmd = &cobra.Command{
 		case "json":
 			ow.WriteSingleObjectJSON(common.PrettySet)
 		case "custom":
-			ow.WriteCustomOutput(common.OutputFields)
+			ow.RequireValidCustomFields().WriteCustomOutput(common.OutputFields)
 		default:
 			ow := utility.NewOutputWriter()
 			ow.AppendDataWithLabel("ID", utility.Green(schedule.ID), "ID")

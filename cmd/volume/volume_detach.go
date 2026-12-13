@@ -79,7 +79,7 @@ var volumeDetachCmd = &cobra.Command{
 		case "json":
 			ow.WriteSingleObjectJSON(common.PrettySet)
 		case "custom":
-			ow.SkipCustomFieldsExit().WriteCustomOutput(common.OutputFields)
+			ow.WriteCustomOutput(common.OutputFields)
 		default:
 			fmt.Printf("The volume called %s with ID %s was detached\n", utility.Green(volume.Name), utility.Green(volume.ID))
 		}

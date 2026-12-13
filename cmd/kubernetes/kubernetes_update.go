@@ -64,7 +64,7 @@ var kubernetesUpdateCmd = &cobra.Command{
 		case "json":
 			ow.WriteSingleObjectJSON(common.PrettySet)
 		case "custom":
-			ow.SkipCustomFieldsExit().WriteCustomOutput(common.OutputFields)
+			ow.WriteCustomOutput(common.OutputFields)
 		default:
 			fmt.Printf("The firewall for the Kubernetes cluster %s has been updated\n", utility.Green(kubernetesFindCluster.Name))
 		}

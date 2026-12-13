@@ -97,7 +97,7 @@ If you wish to use a custom format, the available fields are:
 					ow.WriteMultipleObjectsJSON(common.PrettySet)
 				}
 			case "custom":
-				ow.SkipCustomFieldsExit().WriteCustomOutput(common.OutputFields)
+				ow.WriteCustomOutput(common.OutputFields)
 			default:
 				fmt.Printf("The %s (%s) %s been deleted\n",
 					pluralize.Pluralize(len(instanceList), "instance"),

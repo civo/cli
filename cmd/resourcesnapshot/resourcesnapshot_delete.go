@@ -52,7 +52,7 @@ var resourceSnapshotDeleteCmd = &cobra.Command{
 			if common.OutputFormat == "json" {
 				ow.WriteSingleObjectJSON(common.PrettySet)
 			} else {
-				ow.SkipCustomFieldsExit().WriteCustomOutput(common.OutputFields)
+				ow.WriteCustomOutput(common.OutputFields)
 			}
 		}
 	},

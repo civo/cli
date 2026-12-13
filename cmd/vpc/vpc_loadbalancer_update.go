@@ -96,7 +96,7 @@ var vpcLoadBalancerUpdateCmd = &cobra.Command{
 		case "json":
 			ow.WriteSingleObjectJSON(common.PrettySet)
 		case "custom":
-			ow.SkipCustomFieldsExit().WriteCustomOutput(common.OutputFields)
+			ow.WriteCustomOutput(common.OutputFields)
 		default:
 			fmt.Printf("Updated VPC load balancer %s with ID %s\n", utility.Green(updatedLB.Name), utility.Green(updatedLB.ID))
 		}

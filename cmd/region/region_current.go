@@ -56,7 +56,7 @@ var regionCurrentCmd = &cobra.Command{
 		case "json":
 			ow.WriteSingleObjectJSON(common.PrettySet)
 		case "custom":
-			ow.SkipCustomFieldsExit().WriteCustomOutput(common.OutputFields)
+			ow.WriteCustomOutput(common.OutputFields)
 		default:
 			fmt.Printf("The default region was set to (%s) %s\n", regionName, utility.Green(args[0]))
 		}

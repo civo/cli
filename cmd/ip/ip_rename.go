@@ -63,7 +63,7 @@ civo ip rename <ip id> server-2 `,
 		case "json":
 			ow.WriteSingleObjectJSON(common.PrettySet)
 		case "custom":
-			ow.SkipCustomFieldsExit().WriteCustomOutput(common.OutputFields)
+			ow.WriteCustomOutput(common.OutputFields)
 		default:
 			fmt.Printf("Renamed IP to %s with ID %s\n", utility.Green(rename), utility.Green(ip.ID))
 		}

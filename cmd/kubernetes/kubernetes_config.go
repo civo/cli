@@ -112,9 +112,9 @@ If you wish to use a custom format, the available fields are:
 		case "custom":
 			if saveConfig {
 				// Config may already have been written; don't fail the mutation.
-				ow.SkipCustomFieldsExit().WriteCustomOutput(common.OutputFields)
-			} else {
 				ow.WriteCustomOutput(common.OutputFields)
+			} else {
+				ow.RequireValidCustomFields().WriteCustomOutput(common.OutputFields)
 			}
 		default:
 			if !saveConfig {

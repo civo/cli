@@ -96,7 +96,7 @@ var objectStoreDeleteCmd = &cobra.Command{
 					ow.WriteMultipleObjectsJSON(common.PrettySet)
 				}
 			case "custom":
-				ow.SkipCustomFieldsExit().WriteCustomOutput(common.OutputFields)
+				ow.WriteCustomOutput(common.OutputFields)
 			default:
 				fmt.Printf("The object %s (%s) %s been deleted\n",
 					pluralize.Pluralize(len(objectStoreList), "store"),
