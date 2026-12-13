@@ -13,6 +13,10 @@ import (
 const (
 	clusterDeleteWaitTimeout  = 5 * time.Minute
 	clusterDeleteWaitInterval = 2 * time.Second
+	// clusterFirewallNamePrefix is the documented / historical name Civo gives
+	// firewalls created with a cluster (README: "Kubernetes cluster: Demo").
+	// Newer accounts may also use a firewall whose name equals the cluster name.
+	clusterFirewallNamePrefix = "Kubernetes cluster: "
 )
 
 // pendingVolume is a volume attached to a cluster at the time of deletion.
@@ -38,7 +42,7 @@ type clusterRemovalTarget struct {
 	// FirewallInspected is true when FindFirewall succeeded.
 	FirewallInspected bool
 	// FirewallClusterOwned is true when the firewall name matches the cluster
-	// name — the convention for firewalls created with the cluster. User-supplied
+	// name or the documented "Kubernetes cluster: <name>" form. User-supplied
 	// --existing-firewall entries keep their own names and are not auto-deleted.
 	FirewallClusterOwned bool
 	Volumes              []pendingVolume
@@ -57,17 +61,56 @@ func shouldDeleteFirewall(keepFirewalls bool) bool {
 	return !keepFirewalls
 }
 
-// firewallLooksClusterCreated reports whether a firewall name matches the cluster
-// name. Civo creates a same-named firewall with the cluster; --existing-firewall
-// keeps the user's original name.
+// firewallLooksClusterCreated reports whether a firewall name looks like one
+// created with the cluster (not an --existing-firewall the user brought).
+// Matches the cluster name itself, or the documented "Kubernetes cluster: <name>"
+// form from the README / older API behaviour.
 func firewallLooksClusterCreated(firewallName, clusterName string) bool {
-	return firewallName != "" && clusterName != "" && strings.EqualFold(firewallName, clusterName)
+	if firewallName == "" || clusterName == "" {
+		return false
+	}
+	if strings.EqualFold(firewallName, clusterName) {
+		return true
+	}
+	return strings.EqualFold(firewallName, clusterFirewallNamePrefix+clusterName)
+}
+
+// shouldWaitForClusterGone reports whether the CLI should poll until the cluster
+// disappears before remote cleanup. Waiting is opt-in via --wait, or implied by
+// --delete-volumes (volume delete needs the cluster released). Default delete
+// only reports leftovers (#406) so we do not block for minutes per cluster.
+func shouldWaitForClusterGone(waitFlag, deleteVolumes bool) bool {
+	return waitFlag || deleteVolumes
+}
+
+// leftBehindFirewallsInfo is the stderr report when cluster-created firewalls
+// were not deleted because we did not wait for the cluster to disappear.
+func leftBehindFirewallsInfo(clusterName string, labels []string) string {
+	if len(labels) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "Firewall(s) left behind for Kubernetes cluster %s:\n", clusterName)
+	for _, label := range labels {
+		fmt.Fprintf(&b, "- %s\n", label)
+	}
+	b.WriteString("Delete them with 'civo firewall remove', or pass '--wait' (or '--delete-volumes') next time to clean them up after the cluster is gone.\n")
+	return b.String()
 }
 
 // firewallWillAutoDelete is true only for exclusive, inspectable, cluster-owned
 // firewalls when the user has not passed --keep-firewalls.
 func firewallWillAutoDelete(keepFirewalls, inspected, exclusive, clusterOwned bool) bool {
 	return shouldDeleteFirewall(keepFirewalls) && inspected && exclusive && clusterOwned
+}
+
+// planVolumes splits inventory into volumes that will be kept vs deleted,
+// matching the confirmation-plan behaviour in printDeletionPlan.
+func planVolumes(deleteVolumes bool, volumes []pendingVolume) (kept, deleting []pendingVolume) {
+	if deleteVolumes {
+		return nil, append([]pendingVolume(nil), volumes...)
+	}
+	return append([]pendingVolume(nil), volumes...), nil
 }
 
 // volumeNames returns display names for confirmation / leftover messages.

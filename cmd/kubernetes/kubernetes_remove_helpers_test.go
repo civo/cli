@@ -89,11 +89,63 @@ func TestFirewallLooksClusterCreated(t *testing.T) {
 	if !firewallLooksClusterCreated("Demo", "demo") {
 		t.Fatal("name match should be case-insensitive")
 	}
+	// Documented / README form: "Kubernetes cluster: Demo"
+	if !firewallLooksClusterCreated("Kubernetes cluster: Demo", "Demo") {
+		t.Fatal("README-style firewall name should look cluster-created")
+	}
+	if !firewallLooksClusterCreated("kubernetes cluster: demo", "Demo") {
+		t.Fatal("README-style name match should be case-insensitive")
+	}
+	if firewallLooksClusterCreated("Kubernetes cluster: other", "Demo") {
+		t.Fatal("prefixed name for a different cluster must not match")
+	}
 	if firewallLooksClusterCreated("my-fw", "demo") {
 		t.Fatal("--existing-firewall with a different name must not look cluster-created")
 	}
 	if firewallLooksClusterCreated("", "demo") {
 		t.Fatal("empty firewall name must not look cluster-created")
+	}
+}
+
+func TestShouldWaitForClusterGone(t *testing.T) {
+	if shouldWaitForClusterGone(false, false) {
+		t.Fatal("default delete must not wait")
+	}
+	if !shouldWaitForClusterGone(true, false) {
+		t.Fatal("--wait should enable waiting")
+	}
+	if !shouldWaitForClusterGone(false, true) {
+		t.Fatal("--delete-volumes should imply waiting")
+	}
+}
+
+func TestLeftBehindFirewallsInfo(t *testing.T) {
+	if got := leftBehindFirewallsInfo("demo", nil); got != "" {
+		t.Fatalf("empty list should produce no message, got %q", got)
+	}
+	got := leftBehindFirewallsInfo("Demo", []string{"Kubernetes cluster: Demo (fw-1)"})
+	for _, want := range []string{
+		"Firewall(s) left behind for Kubernetes cluster Demo:",
+		"- Kubernetes cluster: Demo (fw-1)",
+		"--wait",
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("message missing %q:\n%s", want, got)
+		}
+	}
+}
+
+func TestDeletionPlanVolumeSplit(t *testing.T) {
+	// Mirrors printDeletionPlan: without --delete-volumes, attached volumes are
+	// kept (warned before confirm); with the flag they are queued for delete.
+	vols := []pendingVolume{{ID: "v1", Name: "pvc"}}
+	kept, deleting := planVolumes(false, vols)
+	if len(kept) != 1 || len(deleting) != 0 {
+		t.Fatalf("keep path: kept=%v deleting=%v", kept, deleting)
+	}
+	kept, deleting = planVolumes(true, vols)
+	if len(kept) != 0 || len(deleting) != 1 {
+		t.Fatalf("delete path: kept=%v deleting=%v", kept, deleting)
 	}
 }
 

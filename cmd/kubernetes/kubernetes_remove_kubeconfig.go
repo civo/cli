@@ -62,15 +62,22 @@ func removeClusterKubeconfigEntries(clusterName, apiEndpoint, masterIP string) {
 		return
 	}
 
-	_ = runKubectlConfig("delete-context", entries.context)
+	ctxErr := runKubectlConfig("delete-context", entries.context)
+	var clusterErr, userErr error
 	if entries.cluster != "" {
-		_ = runKubectlConfig("delete-cluster", entries.cluster)
+		clusterErr = runKubectlConfig("delete-cluster", entries.cluster)
 	}
 	if entries.user != "" {
 		// Prefer delete-user (kubectl ≥1.20); fall back to unset for older clients.
-		if err := runKubectlConfig("delete-user", entries.user); err != nil {
-			_ = runKubectlConfig("unset", "users."+entries.user)
+		userErr = runKubectlConfig("delete-user", entries.user)
+		if userErr != nil {
+			userErr = runKubectlConfig("unset", "users."+entries.user)
 		}
+	}
+
+	if err := firstErr(ctxErr, clusterErr, userErr); err != nil {
+		utility.Warning("could not fully remove kubeconfig entries for cluster %s: %v", clusterName, err)
+		return
 	}
 
 	if humanReadableOutput() {
@@ -126,8 +133,15 @@ func runKubectlConfig(args ...string) error {
 }
 
 func kubectlCommand(args ...string) *exec.Cmd {
-	if utility.CheckOS() == "windows" {
-		return exec.Command("powershell", append([]string{"kubectl"}, args...)...)
-	}
+	// Run kubectl directly on every OS (including Windows); see #628.
 	return exec.Command("kubectl", args...)
+}
+
+func firstErr(errs ...error) error {
+	for _, err := range errs {
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }

@@ -16,6 +16,7 @@ import (
 
 var (
 	deleteVolumes           bool
+	waitForDelete           bool
 	keepFirewalls           bool
 	keepKubeconfig          bool
 	deleteKubeconfigContext bool // deprecated; kubeconfig context is removed by default
@@ -122,41 +123,53 @@ var kubernetesRemoveCmd = &cobra.Command{
 				removeClusterKubeconfigEntries(t.Name, t.APIEndPoint, t.MasterIP)
 			}
 
-			needsRemoteCleanup := (deleteVolumes && len(t.Volumes) > 0) ||
-				firewallWillAutoDelete(keepFirewalls, t.FirewallInspected, t.FirewallExclusive, t.FirewallClusterOwned)
+			willDeleteFirewall := firewallWillAutoDelete(keepFirewalls, t.FirewallInspected, t.FirewallExclusive, t.FirewallClusterOwned)
+			needsRemoteCleanup := (deleteVolumes && len(t.Volumes) > 0) || willDeleteFirewall
+			doWait := shouldWaitForClusterGone(waitForDelete, deleteVolumes)
 
-			if needsRemoteCleanup {
+			if needsRemoteCleanup && doWait {
 				if err := waitForClusterGone(client, t.ID, t.Name); err != nil {
 					utility.Warning("%s; skipping volume/firewall cleanup for this cluster. Delete leftovers manually once the cluster is gone", err)
 					if len(t.Volumes) > 0 {
 						fmt.Fprint(os.Stderr, leftBehindVolumesInfo(t.Name, t.Volumes, !deleteVolumes))
 					}
+					if willDeleteFirewall {
+						fmt.Fprint(os.Stderr, leftBehindFirewallsInfo(t.Name, []string{firewallLabel(t.FirewallID, t.FirewallName)}))
+					}
 					continue
 				}
+
+				if deleteVolumes {
+					var failed []pendingVolume
+					for _, vol := range t.Volumes {
+						if err := deleteClusterVolume(client, vol); err != nil {
+							utility.Warning("could not delete volume %s (%s): %s", vol.Name, vol.ID, err)
+							failed = append(failed, vol)
+							continue
+						}
+						if humanReadableOutput() {
+							fmt.Fprintf(os.Stderr, "Deleted volume %s (%s)\n", utility.Green(vol.Name), vol.ID)
+						}
+					}
+					if len(failed) > 0 {
+						fmt.Fprint(os.Stderr, leftBehindVolumesInfo(t.Name, failed, false))
+					}
+				} else if len(t.Volumes) > 0 {
+					fmt.Fprint(os.Stderr, leftBehindVolumesInfo(t.Name, t.Volumes, true))
+				}
+
+				cleanupFirewall(client, t)
+				continue
 			}
 
-			if deleteVolumes {
-				var failed []pendingVolume
-				for _, vol := range t.Volumes {
-					if err := deleteClusterVolume(client, vol); err != nil {
-						utility.Warning("could not delete volume %s (%s): %s", vol.Name, vol.ID, err)
-						failed = append(failed, vol)
-						continue
-					}
-					if humanReadableOutput() {
-						fmt.Fprintf(os.Stderr, "Deleted volume %s (%s)\n", utility.Green(vol.Name), vol.ID)
-					}
-				}
-				if len(failed) > 0 {
-					fmt.Fprint(os.Stderr, leftBehindVolumesInfo(t.Name, failed, false))
-				}
-			} else if len(t.Volumes) > 0 {
-				// Leftover report (issue #406). Volumes were not listed again
-				// before the prompt when keeping them, to avoid repeating this.
-				fmt.Fprint(os.Stderr, leftBehindVolumesInfo(t.Name, t.Volumes, true))
+			// Default path: do not block waiting for the cluster. Report what
+			// was left behind so the user can clean up (issue #406).
+			if len(t.Volumes) > 0 {
+				fmt.Fprint(os.Stderr, leftBehindVolumesInfo(t.Name, t.Volumes, !deleteVolumes))
 			}
-
-			cleanupFirewall(client, t)
+			if willDeleteFirewall {
+				fmt.Fprint(os.Stderr, leftBehindFirewallsInfo(t.Name, []string{firewallLabel(t.FirewallID, t.FirewallName)}))
+			}
 		}
 
 		ow := utility.NewOutputWriter()
@@ -218,9 +231,8 @@ func buildRemovalTarget(client *civogo.Client, cluster *civogo.KubernetesCluster
 	return target
 }
 
-// printDeletionPlan tells the user what dependents will be removed before the
-// confirmation prompt. Kept volumes are reported after delete (issue #406)
-// rather than twice.
+// printDeletionPlan tells the user what dependents will be removed or left
+// behind before the confirmation prompt.
 func printDeletionPlan(targets []clusterRemovalTarget) {
 	clusterRef := "this cluster"
 	if len(targets) > 1 {
@@ -228,14 +240,24 @@ func printDeletionPlan(targets []clusterRemovalTarget) {
 	}
 
 	var deletingVolumes []pendingVolume
+	var keptVolumes []pendingVolume
 	var deletingFirewalls []string
+	doWait := shouldWaitForClusterGone(waitForDelete, deleteVolumes)
 	for _, t := range targets {
 		if deleteVolumes {
 			deletingVolumes = append(deletingVolumes, t.Volumes...)
+		} else {
+			keptVolumes = append(keptVolumes, t.Volumes...)
 		}
 		if firewallWillAutoDelete(keepFirewalls, t.FirewallInspected, t.FirewallExclusive, t.FirewallClusterOwned) {
 			deletingFirewalls = append(deletingFirewalls, firewallLabel(t.FirewallID, t.FirewallName))
 		}
+	}
+
+	// Match master: warn about attached volumes before confirm when keeping them.
+	if len(keptVolumes) > 0 {
+		utility.YellowConfirm("There are volume(s) attached to %s. Consider deleting or detaching these before deleting the cluster:\n%s\n",
+			clusterRef, utility.Green(strings.Join(volumeNames(keptVolumes), "\n")))
 	}
 
 	if len(deletingVolumes) > 0 {
@@ -244,8 +266,13 @@ func printDeletionPlan(targets []clusterRemovalTarget) {
 	}
 
 	if len(deletingFirewalls) > 0 {
-		utility.YellowConfirm("The following firewall(s) created for %s will also be deleted:\n%s\n",
-			clusterRef, utility.Green(strings.Join(deletingFirewalls, "\n")))
+		if doWait {
+			utility.YellowConfirm("The following firewall(s) created for %s will also be deleted:\n%s\n",
+				clusterRef, utility.Green(strings.Join(deletingFirewalls, "\n")))
+		} else {
+			utility.YellowConfirm("The following firewall(s) created for %s will be left behind (pass --wait or --delete-volumes to remove them after the cluster is gone):\n%s\n",
+				clusterRef, utility.Green(strings.Join(deletingFirewalls, "\n")))
+		}
 	}
 }
 
