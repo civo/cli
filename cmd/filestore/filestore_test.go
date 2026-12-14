@@ -25,11 +25,14 @@ type fakeAPI struct {
 	requests []*http.Request
 	pages    map[string]string
 	status   map[string]int
+	bodies   []string
 }
 
 func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	body, _ := io.ReadAll(r.Body)
 	f.mu.Lock()
 	f.requests = append(f.requests, r)
+	f.bodies = append(f.bodies, string(body))
 	f.mu.Unlock()
 	page := r.URL.Query().Get("page")
 	if page == "" {
@@ -41,13 +44,13 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"code":"filestore_internal_error","reason":"boom"}`))
 		return
 	}
-	body, ok := f.pages[key]
+	respBody, ok := f.pages[key]
 	if !ok {
 		w.WriteHeader(http.StatusNotFound)
 		_, _ = w.Write([]byte(`{"code":"filestore_not_found","reason":"not found"}`))
 		return
 	}
-	_, _ = w.Write([]byte(body))
+	_, _ = w.Write([]byte(respBody))
 }
 
 func clientFor(t *testing.T, api *fakeAPI) (*fakeAPI, *civogo.Client) {
@@ -445,6 +448,106 @@ func TestListCommandsEmptyThroughRun(t *testing.T) {
 			if stdout != "" || stderr != want {
 				t.Errorf("format %q: stdout %q stderr %q, want empty and %q", format, stdout, stderr, want)
 			}
+		}
+	}
+}
+
+func shareWriteAPI(suffix string) *fakeAPI {
+	api := twoPageShares()
+	api.pages["/v2/filestores/mine?1"] = filestoreJSON("fs-1", "mine")
+	api.pages["/v2/filestores/fs-1/shares/sh-2"+suffix+"?1"] = shareJSON("sh-2", "beta")
+	return api
+}
+
+func lastWrite(t *testing.T, api *fakeAPI) (*http.Request, string) {
+	t.Helper()
+	n := len(api.requests)
+	if n == 0 {
+		t.Fatal("no requests")
+	}
+	return api.requests[n-1], api.bodies[n-1]
+}
+
+func TestUpdateShare(t *testing.T) {
+	api, c := clientFor(t, shareWriteAPI(""))
+	fs, share, err := updateShare(c, "mine", "beta", []string{civogo.FilestoreProtocolNFSv4})
+	if err != nil || fs.ID != "fs-1" || share.ID != "sh-2" {
+		t.Fatalf("got %+v, %+v, %v", fs, share, err)
+	}
+	req, body := lastWrite(t, api)
+	if req.Method != http.MethodPut || req.URL.Path != "/v2/filestores/fs-1/shares/sh-2" || body != `{"protocols":["nfsv4"]}` {
+		t.Errorf("unexpected request %s %s %s", req.Method, req.URL.Path, body)
+	}
+}
+
+func TestResizeShare(t *testing.T) {
+	api, c := clientFor(t, shareWriteAPI("/resize"))
+	fs, share, err := resizeShare(c, "mine", "beta", 200)
+	if err != nil || fs.ID != "fs-1" || share.ID != "sh-2" {
+		t.Fatalf("got %+v, %+v, %v", fs, share, err)
+	}
+	req, body := lastWrite(t, api)
+	if req.Method != http.MethodPut || req.URL.Path != "/v2/filestores/fs-1/shares/sh-2/resize" || body != `{"size_gb":200}` {
+		t.Errorf("unexpected request %s %s %s", req.Method, req.URL.Path, body)
+	}
+}
+
+func TestShareWriteErrors(t *testing.T) {
+	writes := map[string]func(*civogo.Client, string) error{
+		"update": func(c *civogo.Client, ref string) error {
+			_, _, err := updateShare(c, "mine", ref, []string{civogo.FilestoreProtocolNFSv4})
+			return err
+		},
+		"resize": func(c *civogo.Client, ref string) error {
+			_, _, err := resizeShare(c, "mine", ref, 5)
+			return err
+		},
+	}
+	for name, write := range writes {
+		t.Run(name+" share not found", func(t *testing.T) {
+			api, c := clientFor(t, shareWriteAPI(""))
+			err := write(c, "nope")
+			if err == nil || !strings.Contains(err.Error(), "not found") {
+				t.Errorf("expected not found, got %v", err)
+			}
+			if req, _ := lastWrite(t, api); req.Method == http.MethodPut {
+				t.Errorf("no PUT may be sent for an unknown share, got %s", req.URL.Path)
+			}
+		})
+		t.Run(name+" ambiguous label", func(t *testing.T) {
+			_, c := clientFor(t, shareWriteAPI(""))
+			if err := write(c, "dup"); err == nil || !strings.Contains(err.Error(), "more than one") {
+				t.Errorf("expected an ambiguity error, got %v", err)
+			}
+		})
+		t.Run(name+" filestore not found", func(t *testing.T) {
+			_, c := clientFor(t, twoPageShares())
+			if err := write(c, "beta"); err == nil || !strings.Contains(err.Error(), "filestore") {
+				t.Errorf("expected a filestore not found error, got %v", err)
+			}
+		})
+		t.Run(name+" API error", func(t *testing.T) {
+			api := shareWriteAPI("")
+			api.status = map[string]int{"/v2/filestores/fs-1/shares/sh-2?1": 500, "/v2/filestores/fs-1/shares/sh-2/resize?1": 500}
+			_, c := clientFor(t, api)
+			if err := write(c, "beta"); !errors.Is(err, civogo.FilestoreInternalError) {
+				t.Errorf("expected the API error, got %v", err)
+			}
+		})
+	}
+}
+
+func TestShareUpdateAndResizeFlags(t *testing.T) {
+	for _, tc := range []struct {
+		cmd  *cobra.Command
+		flag string
+	}{{shareUpdateCmd, "protocols"}, {shareResizeCmd, "size-gb"}} {
+		f := tc.cmd.Flags().Lookup(tc.flag)
+		if f == nil {
+			t.Fatalf("%s has no --%s", tc.cmd.Use, tc.flag)
+		}
+		if f.Annotations[cobra.BashCompOneRequiredFlag] == nil {
+			t.Errorf("--%s must be required on %s", tc.flag, tc.cmd.Use)
 		}
 	}
 }

@@ -105,23 +105,66 @@ A share can be served over nfsv3, nfsv4 or both. An NFSv3 alias gives NFSv3 clie
 			fail(err)
 		}
 		if waitCreate {
-			stop := startSpinner(fmt.Sprintf("Creating share %s ", share.Path))
-			err = waitUntil(waitSettings{interval: defaultWait.interval, timeout: waitTimeout, sleep: defaultWait.sleep, now: defaultWait.now},
-				"the share "+share.Path, civogo.FilestoreShareStatusReady, civogo.FilestoreShareStatusFailed,
-				func() (string, error) {
-					cur, err := client.GetFilestoreShare(fs.ID, share.ID)
-					if err != nil {
-						return "", err
-					}
-					share = cur
-					return cur.Status, nil
-				})
-			stop()
+			share, err = waitShareReady(client, fs.ID, share, "Creating")
 			if err != nil {
 				fail(err)
 			}
 		}
 		printShareResult("created", fs, share)
+	},
+}
+
+var shareUpdateCmd = &cobra.Command{
+	Use:     "update",
+	Aliases: []string{"edit", "modify"},
+	Example: "civo filestore share update FILESTORE_LABEL SHARE_LABEL_OR_ID --protocols nfsv3,nfsv4",
+	Short:   "Change the protocols of a share",
+	Long: `Change the NFS protocols a share is served over, given the filestore and the share by label or ID.
+The protocols you give replace the current ones: nfsv3, nfsv4 or both.`,
+	Args: cobra.ExactArgs(2),
+	Run: func(cmd *cobra.Command, args []string) {
+		protocols, err := parseProtocols(shareProtocols)
+		if err != nil {
+			fail(err)
+		}
+		client := newClient()
+		fs, share, err := updateShare(client, args[0], args[1], protocols)
+		if err != nil {
+			fail(err)
+		}
+		if waitCreate {
+			share, err = waitShareReady(client, fs.ID, share, "Updating")
+			if err != nil {
+				fail(err)
+			}
+		}
+		printShareResult("updated", fs, share)
+	},
+}
+
+var shareResizeCmd = &cobra.Command{
+	Use:     "resize",
+	Example: "civo filestore share resize FILESTORE_LABEL SHARE_LABEL_OR_ID --size-gb 200",
+	Short:   "Resize a share",
+	Long:    "Change the size of a share, given the filestore and the share by label or ID.\nThe size is the new size in GiB, from 1 to 102400.",
+	Args:    cobra.ExactArgs(2),
+	Run: func(cmd *cobra.Command, args []string) {
+		size, err := parseSizeGB(shareSizeGB)
+		if err != nil {
+			fail(err)
+		}
+		client := newClient()
+		fs, share, err := resizeShare(client, args[0], args[1], size)
+		if err != nil {
+			fail(err)
+		}
+		if waitCreate {
+			share, err = waitShareReady(client, fs.ID, share, "Resizing")
+			if err != nil {
+				fail(err)
+			}
+		}
+		printShareResult("resized", fs, share)
 	},
 }
 
@@ -160,7 +203,7 @@ func shareName(s *civogo.FilestoreShare) string {
 	return s.Path
 }
 
-// printShareResult reports a share create.
+// printShareResult reports a share create, update or resize.
 func printShareResult(verb string, fs *civogo.Filestore, share *civogo.FilestoreShare) {
 	if common.OutputFormat == common.OutputFormatHuman {
 		fmt.Printf("The share %s (%s) in filestore %s was %s: %s, %s, %s\n", utility.Green(shareName(share)), share.ID, utility.Green(fs.Label), verb,

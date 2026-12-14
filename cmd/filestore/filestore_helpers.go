@@ -179,6 +179,57 @@ func findShare(client *civogo.Client, filestoreID, ref string) (*civogo.Filestor
 	return nil, fmt.Errorf("more than one share matches %q (%s), use the share ID", ref, strings.Join(ids, ", "))
 }
 
+// updateShare resolves the filestore and share by label or ID and replaces the share's protocols.
+func updateShare(client *civogo.Client, filestoreRef, shareRef string, protocols []string) (*civogo.Filestore, *civogo.FilestoreShare, error) {
+	fs, err := resolveFilestore(client, filestoreRef)
+	if err != nil {
+		return nil, nil, err
+	}
+	share, err := findShare(client, fs.ID, shareRef)
+	if err != nil {
+		return nil, nil, err
+	}
+	updated, err := client.UpdateFilestoreShare(fs.ID, share.ID, &civogo.UpdateFilestoreShareRequest{Protocols: protocols})
+	if err != nil {
+		return nil, nil, err
+	}
+	return fs, updated, nil
+}
+
+// resizeShare resolves the filestore and share by label or ID and sets the share's size in GiB.
+func resizeShare(client *civogo.Client, filestoreRef, shareRef string, sizeGB int64) (*civogo.Filestore, *civogo.FilestoreShare, error) {
+	fs, err := resolveFilestore(client, filestoreRef)
+	if err != nil {
+		return nil, nil, err
+	}
+	share, err := findShare(client, fs.ID, shareRef)
+	if err != nil {
+		return nil, nil, err
+	}
+	resized, err := client.ResizeFilestoreShare(fs.ID, share.ID, &civogo.ResizeFilestoreShareRequest{SizeGB: sizeGB})
+	if err != nil {
+		return nil, nil, err
+	}
+	return fs, resized, nil
+}
+
+// waitShareReady polls the share until it is ready and returns its latest state.
+func waitShareReady(client *civogo.Client, filestoreID string, share *civogo.FilestoreShare, verb string) (*civogo.FilestoreShare, error) {
+	stop := startSpinner(fmt.Sprintf("%s share %s ", verb, share.Path))
+	defer stop()
+	err := waitUntil(waitSettings{interval: defaultWait.interval, timeout: waitTimeout, sleep: defaultWait.sleep, now: defaultWait.now},
+		"the share "+share.Path, civogo.FilestoreShareStatusReady, civogo.FilestoreShareStatusFailed,
+		func() (string, error) {
+			cur, err := client.GetFilestoreShare(filestoreID, share.ID)
+			if err != nil {
+				return "", err
+			}
+			share = cur
+			return cur.Status, nil
+		})
+	return share, err
+}
+
 // findConnection resolves a network connection by its ID or its network ID.
 func findConnection(client *civogo.Client, filestoreID, ref string) (*civogo.FilestoreNetworkConnection, error) {
 	items, err := allConnections(client, filestoreID)

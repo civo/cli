@@ -68,6 +68,8 @@ func init() {
 	filestoreShareCmd.AddCommand(shareListCmd)
 	filestoreShareCmd.AddCommand(shareShowCmd)
 	filestoreShareCmd.AddCommand(shareCreateCmd)
+	filestoreShareCmd.AddCommand(shareUpdateCmd)
+	filestoreShareCmd.AddCommand(shareResizeCmd)
 	filestoreShareCmd.AddCommand(shareRemoveCmd)
 
 	filestoreCreateCmd.Flags().BoolVarP(&waitCreate, "wait", "w", false, "wait until the filestore is ready")
@@ -91,4 +93,15 @@ func init() {
 	_ = shareCreateCmd.MarkFlagRequired("size-gb")
 	_ = shareCreateCmd.MarkFlagRequired("protocols")
 	_ = shareCreateCmd.RegisterFlagCompletionFunc("protocols", cobra.FixedCompletions([]string{"nfsv3", "nfsv4"}, cobra.ShellCompDirectiveNoFileComp))
+
+	shareUpdateCmd.Flags().StringSliceVar(&shareProtocols, "protocols", nil, "The NFS protocols to serve the share over: nfsv3, nfsv4 or both (required)")
+	shareUpdateCmd.Flags().BoolVarP(&waitCreate, "wait", "w", false, "wait until the share is ready")
+	shareUpdateCmd.Flags().DurationVar(&waitTimeout, "wait-timeout", defaultWait.timeout, "with --wait, give up after this long")
+	_ = shareUpdateCmd.MarkFlagRequired("protocols")
+	_ = shareUpdateCmd.RegisterFlagCompletionFunc("protocols", cobra.FixedCompletions([]string{"nfsv3", "nfsv4"}, cobra.ShellCompDirectiveNoFileComp))
+
+	shareResizeCmd.Flags().StringVarP(&shareSizeGB, "size-gb", "s", "", "The new share size in GiB, 1 to 102400 (required)")
+	shareResizeCmd.Flags().BoolVarP(&waitCreate, "wait", "w", false, "wait until the share is ready")
+	shareResizeCmd.Flags().DurationVar(&waitTimeout, "wait-timeout", defaultWait.timeout, "with --wait, give up after this long")
+	_ = shareResizeCmd.MarkFlagRequired("size-gb")
 }

@@ -1710,8 +1710,12 @@ A share is an NFS export with a size in GiB (1 to 102400). Its path cannot be ch
 civo filestore share create my-files --path /data --size-gb 100 --protocols nfsv4 --label data --wait
 civo filestore share ls my-files
 civo filestore share show my-files data
+civo filestore share update my-files data --protocols nfsv3,nfsv4 --wait
+civo filestore share resize my-files data --size-gb 200 --wait
 civo filestore share rm my-files data
 ```
+
+`share update` replaces the protocols the share is served over with the ones you give (`nfsv3`, `nfsv4` or both). `share resize` sets the new size in GiB (1 to 102400).
 
 #### Deleting filestores
 
