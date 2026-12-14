@@ -43,7 +43,7 @@ var networkConnectCmd = &cobra.Command{
 		client := newClient()
 		network, err := client.FindNetwork(connectNetwork)
 		if err != nil {
-			fail(fmt.Errorf("network %s", err))
+			fail(fmt.Errorf("network %w", err))
 		}
 		fs, err := resolveFilestore(client, args[0])
 		if err != nil {

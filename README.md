@@ -1684,6 +1684,8 @@ Removed the network cli-demo with ID 74b69006-ea59-46a0-96c4-63f5bfa290e1
 
 A filestore holds NFS shares that you mount over a network. Filestore commands work in your current region, or the one given with `--region`. A filestore is addressed by its label or ID.
 
+Filestore is only offered in a subset of Civo regions, and access is enabled per account. If a command says Filestore is not available, contact Civo sales or support to request access.
+
 #### Creating and listing filestores
 
 ```sh

@@ -21,6 +21,8 @@ var FilestoreCmd = &cobra.Command{
 	Use:     "filestore",
 	Aliases: []string{"filestores"},
 	Short:   "Details of Civo filestores and their NFS shares",
+	Long: `Filestore is only offered in a subset of Civo regions, and access is enabled per account.
+Contact Civo sales or support to request access.`,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		if err := cmd.Help(); err != nil {
 			return err

@@ -551,3 +551,39 @@ func TestShareUpdateAndResizeFlags(t *testing.T) {
 		}
 	}
 }
+
+func TestDescribeError(t *testing.T) {
+	region := fmt.Errorf("This feature is not supported in this region, Feature filestore is not supported in region fra1: %w", civogo.RegionFeatureNotSupportedError)
+	account := fmt.Errorf("This feature is not supported for this account: %w", civogo.AccountFeatureNotSupportedError)
+	other := errors.New("boom")
+	tests := []struct {
+		name     string
+		err      error
+		contains []string
+		exact    string
+	}{
+		{"region", region, []string{"Filestore is not available in this region.", "subset of Civo regions", "Contact Civo sales or support", "--region", "region fra1"}, ""},
+		{"account", account, []string{"Filestore is not available for this account.", "subset of Civo regions", "Contact Civo sales or support", "not supported for this account"}, ""},
+		{"other", other, nil, "boom"},
+		{"wrapped other", fmt.Errorf("network %w", other), nil, "network boom"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := describeError(tt.err)
+			if tt.exact != "" && got != tt.exact {
+				t.Errorf("got %q, want %q", got, tt.exact)
+			}
+			for _, c := range tt.contains {
+				if !strings.Contains(got, c) {
+					t.Errorf("got %q, want it to contain %q", got, c)
+				}
+			}
+			if tt.name == "region" && strings.Contains(got, "for this account") {
+				t.Errorf("region message mentions the account: %q", got)
+			}
+			if tt.name == "account" && strings.Contains(got, "in this region") {
+				t.Errorf("account message mentions the region: %q", got)
+			}
+		})
+	}
+}

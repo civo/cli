@@ -17,6 +17,9 @@ import (
 	"golang.org/x/term"
 )
 
+// availabilityNote is shown when Filestore is not available to the user.
+const availabilityNote = "Filestore is only offered in a subset of Civo regions, and access is enabled per account. Contact Civo sales or support to request access."
+
 // maxShareSizeGB is the largest share the API accepts, in GiB.
 const maxShareSizeGB = 102400
 
@@ -73,8 +76,20 @@ func listShares(client *civogo.Client, ref string, stderr io.Writer) error {
 
 // fail prints err and exits non-zero.
 func fail(err error) {
-	utility.Error("%s", err)
+	utility.Error("%s", describeError(err))
 	os.Exit(1)
+}
+
+// describeError explains the two errors the API gives when Filestore is not
+// offered, and returns every other error's own text.
+func describeError(err error) string {
+	switch {
+	case errors.Is(err, civogo.RegionFeatureNotSupportedError):
+		return "Filestore is not available in this region. " + availabilityNote + "\nTry another region with --region.\nAPI response: " + err.Error()
+	case errors.Is(err, civogo.AccountFeatureNotSupportedError):
+		return "Filestore is not available for this account. " + availabilityNote + "\nAPI response: " + err.Error()
+	}
+	return err.Error()
 }
 
 // parseSizeGB checks a share size in GiB.
