@@ -51,6 +51,8 @@ If you wish to use a custom format, the available fields are:
 					utility.Error("sorry we found more than one instance with that name in your account")
 					os.Exit(1)
 				}
+				utility.Error("%s", err)
+				os.Exit(1)
 			}
 
 			instanceList = append(instanceList, utility.Resource{ID: instance.ID, Name: instance.Hostname})

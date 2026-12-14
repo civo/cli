@@ -44,6 +44,8 @@ var vpcLoadBalancerRemoveCmd = &cobra.Command{
 					utility.Error("sorry we found more than one VPC load balancer with that name in your account")
 					os.Exit(1)
 				}
+				utility.Error("%s", err)
+				os.Exit(1)
 			}
 			vpcLBResourceList = append(vpcLBResourceList, utility.Resource{ID: lb.ID, Name: lb.Name})
 		} else {
