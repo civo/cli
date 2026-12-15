@@ -1,7 +1,6 @@
 package filestore
 
 import (
-	"bufio"
 	"errors"
 	"fmt"
 	"io"
@@ -330,27 +329,6 @@ func matchConnections(items []civogo.FilestoreNetworkConnection, ref string) []c
 		}
 	}
 	return matches
-}
-
-// confirmDeletion returns an error when the answer cannot be read, so a closed
-// stdin is not mistaken for a decline.
-func confirmDeletion(resourceType string, assumeYes bool, name, warning string) (bool, error) {
-	if assumeYes {
-		return true, nil
-	}
-	if warning != "" {
-		utility.YellowConfirm("%s\n", warning)
-	}
-	utility.YellowConfirm("Are you sure you want to delete the %s %s (y/N) ?", utility.Green(name), resourceType)
-	answer, err := bufio.NewReader(os.Stdin).ReadString('\n')
-	if err != nil {
-		return false, fmt.Errorf("unable to read the confirmation: %w", err)
-	}
-	switch strings.ToLower(strings.TrimSpace(answer)) {
-	case "y", "ye", "yes":
-		return true, nil
-	}
-	return false, nil
 }
 
 func allFilestores(client *civogo.Client) ([]civogo.Filestore, error) {

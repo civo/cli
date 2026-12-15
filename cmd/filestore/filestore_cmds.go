@@ -119,11 +119,10 @@ Removing a filestore also disconnects its networks, so clients on those networks
 		if err != nil {
 			fail(err)
 		}
-		confirmed, err := confirmDeletion("filestore", common.DefaultYes, fs.Label, removalWarning(client, fs.ID))
-		if err != nil {
-			fail(err)
+		if warning := removalWarning(client, fs.ID); warning != "" {
+			utility.Warning("%s", warning)
 		}
-		if !confirmed {
+		if !utility.UserConfirmedDeletion("filestore", common.DefaultYes, fs.Label) {
 			fmt.Println("Operation aborted.")
 			return
 		}

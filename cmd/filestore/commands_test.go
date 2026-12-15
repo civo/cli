@@ -94,11 +94,14 @@ func TestDeleteCommandsConfirmation(t *testing.T) {
 				t.Errorf("want exactly one DELETE to %s, got %v", cmd.wantPath, got)
 			}
 		})
-		t.Run(cmd.name+" EOF exits non-zero", func(t *testing.T) {
+		t.Run(cmd.name+" EOF deletes nothing", func(t *testing.T) {
 			api := commandAPI()
-			runExpectingExitWith(t, api, "", false, cmd.run)
+			stdout := runCommand(t, api, "", false, cmd.run)
 			if got := deletes(api); len(got) != 0 {
 				t.Errorf("DELETE sent without confirmation: %v", got)
+			}
+			if !strings.Contains(stdout, "Operation aborted.") {
+				t.Errorf("stdout %q lacks Operation aborted.", stdout)
 			}
 		})
 		t.Run(cmd.name+" with --yes", func(t *testing.T) {
@@ -135,32 +138,17 @@ func TestNetworkDisconnectDoesNotMatchPartialNames(t *testing.T) {
 	}
 }
 
-func TestConfirmDeletionAnswers(t *testing.T) {
+func TestDeleteAnswers(t *testing.T) {
 	run := func() { shareRemoveCmd.Run(shareRemoveCmd, []string{"mine", "beta"}) }
-	for _, in := range []string{"y\n", "ye\n", "yes\n", "Y\n", "YES\n", " y \n"} {
-		t.Run(fmt.Sprintf("accept %q", in), func(t *testing.T) {
+	for in, want := range map[string]int{
+		"y\n": 1, "ye\n": 1, "yes\n": 1, "Y\n": 1, "YES\n": 1,
+		" y \n": 0, "yn\n": 0, "yes please\n": 0, "n\n": 0, "y": 0, "yes": 0,
+	} {
+		t.Run(fmt.Sprintf("%q", in), func(t *testing.T) {
 			api := commandAPI()
 			runCommand(t, api, in, false, run)
-			if got := deletes(api); len(got) != 1 {
-				t.Errorf("want one DELETE, got %v", got)
-			}
-		})
-	}
-	for _, in := range []string{"yn\n", "y n\n", "yes please\n", "yikes\n", "n\n", "nope\n"} {
-		t.Run(fmt.Sprintf("decline %q", in), func(t *testing.T) {
-			api := commandAPI()
-			runCommand(t, api, in, false, run)
-			if got := deletes(api); len(got) != 0 {
-				t.Errorf("DELETE sent for %q: %v", in, got)
-			}
-		})
-	}
-	for _, in := range []string{"y", "yes", "ye"} {
-		t.Run(fmt.Sprintf("truncated %q fails closed", in), func(t *testing.T) {
-			api := commandAPI()
-			runExpectingExitWith(t, api, in, false, run)
-			if got := deletes(api); len(got) != 0 {
-				t.Errorf("DELETE sent for the unterminated answer %q: %v", in, got)
+			if got := deletes(api); len(got) != want {
+				t.Errorf("want %d DELETE, got %v", want, got)
 			}
 		})
 	}
