@@ -252,6 +252,42 @@ func TestFindConnection(t *testing.T) {
 	assertOutput(t, connectionOutput(items[:1]), map[string]string{"id": "c-1", "filestore_id": "fs-1", "network_id": "net-a", "mount_ip": "10.0.0.5", "status": "ready", "created_at": "2026-01-02T03:04:05Z"})
 }
 
+func TestFindConnectionByNetworkName(t *testing.T) {
+	api := &fakeAPI{pages: map[string]string{
+		"/v2/filestores/fs-1/networks?1": pageOf(1, 1, connJSON("c-1", "net-a")+","+connJSON("c-2", "net-b")),
+		"/v2/networks?1":                 `[{"id":"net-a","label":"alpha","name":"alpha"},{"id":"net-b","label":"bravo","name":"bravo"},{"id":"net-c","label":"charlie","name":"charlie"}]`,
+	}}
+	_, c := clientFor(t, api)
+	tests := []struct {
+		name, ref, wantID string
+	}{
+		{"connection ID", "c-2", "c-2"},
+		{"network ID", "net-a", "c-1"},
+		{"network name", "bravo", "c-2"},
+		{"network name without a connection", "charlie", ""},
+		{"unknown name", "zzz", ""},
+		{"blank", " ", ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := findConnection(c, "fs-1", tc.ref)
+			if tc.wantID == "" {
+				if err == nil {
+					t.Fatalf("expected an error, got %+v", got)
+				}
+				return
+			}
+			if err != nil || got.ID != tc.wantID {
+				t.Fatalf("got %+v, %v; want connection %s", got, err, tc.wantID)
+			}
+		})
+	}
+	_, err := findConnection(c, "fs-1", "charlie")
+	if err == nil || !strings.Contains(err.Error(), "not found on this filestore") {
+		t.Errorf("a network without a connection must give the not found error, got %v", err)
+	}
+}
+
 func TestResolveFilestoreNotFound(t *testing.T) {
 	_, c := clientFor(t, &fakeAPI{})
 	if _, err := resolveFilestore(c, "missing"); err == nil || !strings.Contains(err.Error(), "not found") {

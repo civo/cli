@@ -17,6 +17,7 @@ func commandAPI() *fakeAPI {
 	api := twoPageShares()
 	api.pages["/v2/filestores/mine?1"] = filestoreJSON("fs-1", "mine")
 	api.pages["/v2/filestores/fs-1/networks?1"] = pageOf(1, 1, connJSON("c-1", "net-a"))
+	api.pages["/v2/networks?1"] = `[{"id":"net-a","label":"alpha","name":"alpha"}]`
 	api.pages["/v2/filestores/fs-1?1"] = okResult
 	api.pages["/v2/filestores/fs-1/shares/sh-2?1"] = okResult
 	api.pages["/v2/filestores/fs-1/networks/c-1?1"] = okResult
@@ -64,6 +65,7 @@ func TestDeleteCommandsConfirmation(t *testing.T) {
 		{"filestore rm", func() { filestoreRemoveCmd.Run(filestoreRemoveCmd, []string{"mine"}) }, "/v2/filestores/fs-1"},
 		{"share rm", func() { shareRemoveCmd.Run(shareRemoveCmd, []string{"mine", "beta"}) }, "/v2/filestores/fs-1/shares/sh-2"},
 		{"network disconnect by network ID", func() { networkDisconnectCmd.Run(networkDisconnectCmd, []string{"mine", "net-a"}) }, "/v2/filestores/fs-1/networks/c-1"},
+		{"network disconnect by network name", func() { networkDisconnectCmd.Run(networkDisconnectCmd, []string{"mine", "alpha"}) }, "/v2/filestores/fs-1/networks/c-1"},
 		{"network disconnect by connection ID", func() { networkDisconnectCmd.Run(networkDisconnectCmd, []string{"mine", "c-1"}) }, "/v2/filestores/fs-1/networks/c-1"},
 	}
 	for _, cmd := range cmds {

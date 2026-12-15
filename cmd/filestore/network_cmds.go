@@ -73,9 +73,9 @@ The exit code does not show that the connection is ready.`,
 var networkDisconnectCmd = &cobra.Command{
 	Use:     "disconnect",
 	Aliases: []string{"remove", "rm", "detach"},
-	Example: "civo filestore network disconnect FILESTORE_LABEL CONNECTION_ID_OR_NETWORK_ID",
+	Example: "civo filestore network disconnect FILESTORE_LABEL CONNECTION_ID_OR_NETWORK_ID_OR_NAME",
 	Short:   "Disconnect a filestore from a network",
-	Long:    "Disconnect a filestore from a network, given the connection ID or the network ID shown by 'civo filestore network ls'.",
+	Long:    "Disconnect a filestore from a network, given the connection ID, the network ID or the network name. The connection and network IDs are shown by 'civo filestore network ls'.",
 	Args:    cobra.ExactArgs(2),
 	Run: func(cmd *cobra.Command, args []string) {
 		client := newClient()

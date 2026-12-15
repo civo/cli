@@ -1701,7 +1701,7 @@ A filestore is reachable for mounting only on the networks it is connected to. `
 ```sh
 civo filestore network connect my-files --network my-network --mount-ip 10.0.0.50
 civo filestore network ls my-files
-civo filestore network disconnect my-files NETWORK_ID_OR_CONNECTION_ID
+civo filestore network disconnect my-files CONNECTION_ID_OR_NETWORK_ID_OR_NAME
 ```
 
 #### Shares

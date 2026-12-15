@@ -267,7 +267,8 @@ func waitShareReady(client *civogo.Client, filestoreID string, share *civogo.Fil
 	return share, err
 }
 
-// findConnection resolves a network connection by its ID or its network ID.
+// findConnection resolves a network connection by its ID, its network ID or
+// the name or label of its network.
 func findConnection(client *civogo.Client, filestoreID, ref string) (*civogo.FilestoreNetworkConnection, error) {
 	if err := requireRef("network connection", ref); err != nil {
 		return nil, err
@@ -276,10 +277,15 @@ func findConnection(client *civogo.Client, filestoreID, ref string) (*civogo.Fil
 	if err != nil {
 		return nil, err
 	}
-	var matches []civogo.FilestoreNetworkConnection
-	for _, c := range items {
-		if c.ID == ref || c.NetworkID == ref {
-			matches = append(matches, c)
+	matches := matchConnections(items, ref)
+	if len(matches) == 0 {
+		network, err := client.FindNetwork(ref)
+		switch {
+		case err == nil:
+			matches = matchConnections(items, network.ID)
+		case errors.Is(err, civogo.ZeroMatchesError):
+		default:
+			return nil, fmt.Errorf("network %w", err)
 		}
 	}
 	switch len(matches) {
@@ -296,6 +302,16 @@ func findConnection(client *civogo.Client, filestoreID, ref string) (*civogo.Fil
 		ids[i] = m.ID
 	}
 	return nil, fmt.Errorf("more than one network connection matches %q (%s), use the connection ID", ref, strings.Join(ids, ", "))
+}
+
+func matchConnections(items []civogo.FilestoreNetworkConnection, ref string) []civogo.FilestoreNetworkConnection {
+	var matches []civogo.FilestoreNetworkConnection
+	for _, c := range items {
+		if c.ID == ref || c.NetworkID == ref {
+			matches = append(matches, c)
+		}
+	}
+	return matches
 }
 
 func allFilestores(client *civogo.Client) ([]civogo.Filestore, error) {
