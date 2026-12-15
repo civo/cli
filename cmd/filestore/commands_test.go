@@ -1,0 +1,136 @@
+package filestore
+
+import (
+	"encoding/json"
+	"net/http"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/civo/civogo"
+	"github.com/civo/cli/common"
+)
+
+const okResult = `{"result":"success"}`
+
+func commandAPI() *fakeAPI {
+	api := twoPageShares()
+	api.pages["/v2/filestores/mine?1"] = filestoreJSON("fs-1", "mine")
+	api.pages["/v2/filestores/fs-1/networks?1"] = pageOf(1, 1, connJSON("c-1", "net-a"))
+	api.pages["/v2/filestores/fs-1?1"] = okResult
+	api.pages["/v2/filestores/fs-1/shares/sh-2?1"] = okResult
+	api.pages["/v2/filestores/fs-1/networks/c-1?1"] = okResult
+	return api
+}
+
+func runCommand(t *testing.T, api *fakeAPI, stdin string, yes bool, run func()) string {
+	t.Helper()
+	_, c := clientFor(t, api)
+	oldClient, oldYes, oldStdin := newClient, common.DefaultYes, os.Stdin
+	newClient = func() *civogo.Client { return c }
+	common.DefaultYes = yes
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.WriteString(stdin); err != nil {
+		t.Fatal(err)
+	}
+	w.Close()
+	os.Stdin = r
+	t.Cleanup(func() { newClient, common.DefaultYes, os.Stdin = oldClient, oldYes, oldStdin; r.Close() })
+	stdout, _ := capture(t, run)
+	return stdout
+}
+
+func deletes(api *fakeAPI) []string {
+	api.mu.Lock()
+	defer api.mu.Unlock()
+	var paths []string
+	for _, req := range api.requests {
+		if req.Method == http.MethodDelete {
+			paths = append(paths, req.URL.Path)
+		}
+	}
+	return paths
+}
+
+func TestDeleteCommandsConfirmation(t *testing.T) {
+	cmds := []struct {
+		name     string
+		run      func()
+		wantPath string
+	}{
+		{"filestore rm", func() { filestoreRemoveCmd.Run(filestoreRemoveCmd, []string{"mine"}) }, "/v2/filestores/fs-1"},
+		{"share rm", func() { shareRemoveCmd.Run(shareRemoveCmd, []string{"mine", "beta"}) }, "/v2/filestores/fs-1/shares/sh-2"},
+		{"network disconnect by network ID", func() { networkDisconnectCmd.Run(networkDisconnectCmd, []string{"mine", "net-a"}) }, "/v2/filestores/fs-1/networks/c-1"},
+		{"network disconnect by connection ID", func() { networkDisconnectCmd.Run(networkDisconnectCmd, []string{"mine", "c-1"}) }, "/v2/filestores/fs-1/networks/c-1"},
+	}
+	for _, cmd := range cmds {
+		for _, decline := range []struct{ name, input string }{{"n", "n\n"}, {"eof", ""}} {
+			t.Run(cmd.name+" declined "+decline.name, func(t *testing.T) {
+				api := commandAPI()
+				stdout := runCommand(t, api, decline.input, false, cmd.run)
+				if got := deletes(api); len(got) != 0 {
+					t.Errorf("DELETE sent without confirmation: %v", got)
+				}
+				if !strings.Contains(stdout, "Operation aborted.") {
+					t.Errorf("stdout %q lacks Operation aborted.", stdout)
+				}
+			})
+		}
+		t.Run(cmd.name+" with --yes", func(t *testing.T) {
+			api := commandAPI()
+			runCommand(t, api, "", true, cmd.run)
+			got := deletes(api)
+			if len(got) != 1 || got[0] != cmd.wantPath {
+				t.Errorf("want exactly one DELETE to %s, got %v", cmd.wantPath, got)
+			}
+		})
+	}
+}
+
+func TestCreateJSONIsASingleObject(t *testing.T) {
+	oldFormat, oldPretty := common.OutputFormat, common.PrettySet
+	oldSize, oldProtocols, oldPath, oldLabel := shareSizeGB, shareProtocols, sharePath, shareLabel
+	t.Cleanup(func() {
+		common.OutputFormat, common.PrettySet = oldFormat, oldPretty
+		shareSizeGB, shareProtocols, sharePath, shareLabel = oldSize, oldProtocols, oldPath, oldLabel
+	})
+	common.OutputFormat, common.PrettySet = common.OutputFormatJSON, false
+	shareSizeGB, shareProtocols, sharePath, shareLabel = "10", []string{"nfsv4"}, "/data", "beta"
+
+	cases := []struct {
+		name string
+		api  *fakeAPI
+		run  func()
+		want string
+	}{
+		{"filestore create", &fakeAPI{pages: map[string]string{"/v2/filestores?1": filestoreJSON("fs-1", "mine")}},
+			func() { filestoreCreateCmd.Run(filestoreCreateCmd, []string{"mine"}) }, "fs-1"},
+		{"share create", &fakeAPI{pages: map[string]string{
+			"/v2/filestores/mine?1":        filestoreJSON("fs-1", "mine"),
+			"/v2/filestores/fs-1/shares?1": shareJSON("sh-2", "beta"),
+		}}, func() { shareCreateCmd.Run(shareCreateCmd, []string{"mine"}) }, "sh-2"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			stdout := runCommand(t, tc.api, "", true, tc.run)
+			var obj map[string]string
+			if err := json.Unmarshal([]byte(stdout), &obj); err != nil {
+				t.Fatalf("stdout is not a JSON object: %v\n%s", err, stdout)
+			}
+			if obj["id"] != tc.want {
+				t.Errorf("id = %q, want %q", obj["id"], tc.want)
+			}
+		})
+	}
+}
+
+func TestConnectHasNoWaitFlags(t *testing.T) {
+	for _, name := range []string{"wait", "wait-timeout"} {
+		if networkConnectCmd.Flags().Lookup(name) != nil {
+			t.Errorf("network connect must not have --%s", name)
+		}
+	}
+}

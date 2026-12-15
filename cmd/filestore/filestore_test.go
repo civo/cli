@@ -83,7 +83,7 @@ func connJSON(id, net string) string {
 func twoPageShares() *fakeAPI {
 	return &fakeAPI{pages: map[string]string{
 		"/v2/filestores/fs-1/shares?1": pageOf(1, 2, shareJSON("sh-1", "alpha")),
-		"/v2/filestores/fs-1/shares?2": pageOf(2, 2, shareJSON("sh-2", "beta")+","+shareJSON("sh-3", "dup")+","+shareJSON("sh-4", "dup")),
+		"/v2/filestores/fs-1/shares?2": pageOf(2, 2, shareJSON("sh-2", "beta")+","+shareJSON("sh-3", "dup")+","+shareJSON("sh-4", "dup")+","+shareJSON("sh-5", "")),
 	}}
 }
 
@@ -176,8 +176,8 @@ func TestShareOutputCarriesWireFields(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(items) != 4 {
-		t.Fatalf("expected 4 shares across 2 pages, got %d", len(items))
+	if len(items) != 5 {
+		t.Fatalf("expected 5 shares across 2 pages, got %d", len(items))
 	}
 	ow := shareOutput(items[:1], true)
 	assertOutput(t, ow, map[string]string{
@@ -202,8 +202,10 @@ func TestFindShare(t *testing.T) {
 	if s, err := findShare(c, "fs-1", "nope"); err == nil || !strings.Contains(err.Error(), "not found") {
 		t.Errorf("expected not found, got %+v, %v", s, err)
 	}
-	if s, err := findShare(c, "fs-1", ""); err == nil {
-		t.Errorf("an empty reference must not match, got %+v", s)
+	for _, blank := range []string{"", " ", "\t"} {
+		if s, err := findShare(c, "fs-1", blank); err == nil {
+			t.Errorf("findShare(%q) matched the unlabeled share %+v", blank, s)
+		}
 	}
 	s, err = findShare(c, "fs-1", "dup")
 	if err == nil || s != nil || !strings.Contains(err.Error(), "more than one") || !strings.Contains(err.Error(), "sh-3") || !strings.Contains(err.Error(), "sh-4") {
@@ -242,6 +244,11 @@ func TestFindConnection(t *testing.T) {
 	if _, err := findConnection(c, "fs-1", "zzz"); err == nil {
 		t.Error("expected not found")
 	}
+	for _, blank := range []string{"", " "} {
+		if got, err := findConnection(c, "fs-1", blank); err == nil {
+			t.Errorf("findConnection(%q) matched %+v", blank, got)
+		}
+	}
 	items, err := allConnections(c, "fs-1")
 	if err != nil || len(items) != 3 {
 		t.Fatalf("expected 3 connections, got %d, %v", len(items), err)
@@ -253,6 +260,18 @@ func TestResolveFilestoreNotFound(t *testing.T) {
 	_, c := clientFor(t, &fakeAPI{})
 	if _, err := resolveFilestore(c, "missing"); err == nil || !strings.Contains(err.Error(), "not found") {
 		t.Errorf("expected a not found error, got %v", err)
+	}
+}
+
+func TestResolveFilestoreBlankRefMakesNoRequest(t *testing.T) {
+	for _, blank := range []string{"", " ", "\t\n"} {
+		api, c := clientFor(t, &fakeAPI{})
+		if fs, err := resolveFilestore(c, blank); err == nil || fs != nil {
+			t.Errorf("resolveFilestore(%q) = %+v, %v; want an error", blank, fs, err)
+		}
+		if n := len(api.requests); n != 0 {
+			t.Errorf("resolveFilestore(%q) sent %d requests", blank, n)
+		}
 	}
 }
 
