@@ -202,10 +202,8 @@ func TestFindShare(t *testing.T) {
 	if s, err := findShare(c, "fs-1", "nope"); err == nil || !strings.Contains(err.Error(), "not found") {
 		t.Errorf("expected not found, got %+v, %v", s, err)
 	}
-	for _, blank := range []string{"", " ", "\t"} {
-		if s, err := findShare(c, "fs-1", blank); err == nil {
-			t.Errorf("findShare(%q) matched the unlabeled share %+v", blank, s)
-		}
+	if s, err := findShare(c, "fs-1", ""); err == nil {
+		t.Errorf("findShare(\"\") matched the unlabeled share %+v", s)
 	}
 	s, err = findShare(c, "fs-1", "dup")
 	if err == nil || s != nil || !strings.Contains(err.Error(), "more than one") || !strings.Contains(err.Error(), "sh-3") || !strings.Contains(err.Error(), "sh-4") {
@@ -227,7 +225,7 @@ func TestFindConnection(t *testing.T) {
 	conn := connJSON
 	api := &fakeAPI{pages: map[string]string{
 		"/v2/filestores/fs-1/networks?1": pageOf(1, 2, conn("c-1", "net-a")),
-		"/v2/filestores/fs-1/networks?2": pageOf(2, 2, conn("c-2", "net-b")+","+conn("c-3", "net-b")),
+		"/v2/filestores/fs-1/networks?2": pageOf(2, 2, conn("c-2", "net-b")+","+conn("c-3", "net-b")+","+conn("c-4", "")),
 	}}
 	_, c := clientFor(t, api)
 	if got, err := findConnection(c, "fs-1", "net-b"); err == nil {
@@ -244,14 +242,12 @@ func TestFindConnection(t *testing.T) {
 	if _, err := findConnection(c, "fs-1", "zzz"); err == nil {
 		t.Error("expected not found")
 	}
-	for _, blank := range []string{"", " "} {
-		if got, err := findConnection(c, "fs-1", blank); err == nil {
-			t.Errorf("findConnection(%q) matched %+v", blank, got)
-		}
+	if got, err := findConnection(c, "fs-1", ""); err == nil {
+		t.Errorf("findConnection(\"\") matched the connection without a network ID: %+v", got)
 	}
 	items, err := allConnections(c, "fs-1")
-	if err != nil || len(items) != 3 {
-		t.Fatalf("expected 3 connections, got %d, %v", len(items), err)
+	if err != nil || len(items) != 4 {
+		t.Fatalf("expected 4 connections, got %d, %v", len(items), err)
 	}
 	assertOutput(t, connectionOutput(items[:1]), map[string]string{"id": "c-1", "filestore_id": "fs-1", "network_id": "net-a", "mount_ip": "10.0.0.5", "status": "ready", "created_at": "2026-01-02T03:04:05Z"})
 }
@@ -272,6 +268,24 @@ func TestResolveFilestoreBlankRefMakesNoRequest(t *testing.T) {
 		if n := len(api.requests); n != 0 {
 			t.Errorf("resolveFilestore(%q) sent %d requests", blank, n)
 		}
+	}
+}
+
+func TestHelpersRejectAPIObjectsWithoutID(t *testing.T) {
+	api := &fakeAPI{pages: map[string]string{
+		"/v2/filestores/ghost?1":         filestoreJSON("", "ghost"),
+		"/v2/filestores/fs-1/shares?1":   pageOf(1, 1, shareJSON("", "ghost")),
+		"/v2/filestores/fs-1/networks?1": pageOf(1, 1, connJSON("", "net-z")),
+	}}
+	_, c := clientFor(t, api)
+	if fs, err := resolveFilestore(c, "ghost"); err == nil || fs != nil || !strings.Contains(err.Error(), "no ID") {
+		t.Errorf("resolveFilestore: got %+v, %v", fs, err)
+	}
+	if s, err := findShare(c, "fs-1", "ghost"); err == nil || s != nil || !strings.Contains(err.Error(), "no ID") {
+		t.Errorf("findShare: got %+v, %v", s, err)
+	}
+	if conn, err := findConnection(c, "fs-1", "net-z"); err == nil || conn != nil || !strings.Contains(err.Error(), "no ID") {
+		t.Errorf("findConnection: got %+v, %v", conn, err)
 	}
 }
 

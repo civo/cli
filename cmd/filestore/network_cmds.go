@@ -45,6 +45,9 @@ The connection becomes ready once a routable instance exists on the network; che
 		if err := requireRef("network", connectNetwork); err != nil {
 			fail(err)
 		}
+		if err := requireRef("mount IP", connectMountIP); err != nil {
+			fail(err)
+		}
 		client := newClient()
 		fs, err := resolveFilestore(client, args[0])
 		if err != nil {
@@ -59,7 +62,7 @@ The connection becomes ready once a routable instance exists on the network; che
 			fail(err)
 		}
 		if common.OutputFormat == common.OutputFormatHuman {
-			fmt.Printf("The filestore %s is connected to network %s, mount IP %s (%s)\n", utility.Green(fs.Label), utility.Green(network.Label), utility.Green(conn.MountIP), conn.Status)
+			fmt.Printf("The connection from filestore %s to network %s (mount IP %s) was created: %s\n", utility.Green(fs.Label), utility.Green(network.Label), utility.Green(conn.MountIP), conn.Status)
 			return
 		}
 		printResult(connectionOutput([]civogo.FilestoreNetworkConnection{*conn}))

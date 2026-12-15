@@ -90,13 +90,16 @@ func TestDeleteCommandsConfirmation(t *testing.T) {
 	}
 }
 
-func TestCreateJSONIsASingleObject(t *testing.T) {
+func TestResultJSONIsASingleObject(t *testing.T) {
 	oldFormat, oldPretty := common.OutputFormat, common.PrettySet
 	oldSize, oldProtocols, oldPath, oldLabel := shareSizeGB, shareProtocols, sharePath, shareLabel
+	oldNetwork, oldMountIP := connectNetwork, connectMountIP
 	t.Cleanup(func() {
 		common.OutputFormat, common.PrettySet = oldFormat, oldPretty
 		shareSizeGB, shareProtocols, sharePath, shareLabel = oldSize, oldProtocols, oldPath, oldLabel
+		connectNetwork, connectMountIP = oldNetwork, oldMountIP
 	})
+	connectNetwork, connectMountIP = "netlabel", "10.0.0.5"
 	common.OutputFormat, common.PrettySet = common.OutputFormatJSON, false
 	shareSizeGB, shareProtocols, sharePath, shareLabel = "10", []string{"nfsv4"}, "/data", "beta"
 
@@ -112,6 +115,13 @@ func TestCreateJSONIsASingleObject(t *testing.T) {
 			"/v2/filestores/mine?1":        filestoreJSON("fs-1", "mine"),
 			"/v2/filestores/fs-1/shares?1": shareJSON("sh-2", "beta"),
 		}}, func() { shareCreateCmd.Run(shareCreateCmd, []string{"mine"}) }, "sh-2"},
+		{"share update", shareWriteAPI(""), func() { shareUpdateCmd.Run(shareUpdateCmd, []string{"mine", "beta"}) }, "sh-2"},
+		{"share resize", shareWriteAPI("/resize"), func() { shareResizeCmd.Run(shareResizeCmd, []string{"mine", "beta"}) }, "sh-2"},
+		{"network connect", &fakeAPI{pages: map[string]string{
+			"/v2/filestores/mine?1":          filestoreJSON("fs-1", "mine"),
+			"/v2/networks?1":                 `[{"id":"net-a","label":"netlabel","name":"netlabel"}]`,
+			"/v2/filestores/fs-1/networks?1": connJSON("c-1", "net-a"),
+		}}, func() { networkConnectCmd.Run(networkConnectCmd, []string{"mine"}) }, "c-1"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
