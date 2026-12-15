@@ -1696,7 +1696,7 @@ civo filestore show my-files
 
 #### Connecting a filestore to a network
 
-A filestore is reachable for mounting only on the networks it is connected to. `--mount-ip` is required. It is the IP from the network's range that clients mount against. The connection becomes ready once a routable instance exists on the network; check with `civo filestore network ls FILESTORE`.
+A filestore is reachable for mounting only on the networks it is connected to. `--mount-ip` is required. It is the IP from the network's range that clients mount against. `civo filestore network connect` exits 0 once the connection is created. Its status is shown by `civo filestore network ls FILESTORE`; the exit code does not show that the connection is ready.
 
 ```sh
 civo filestore network connect my-files --network my-network --mount-ip 10.0.0.50

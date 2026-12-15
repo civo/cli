@@ -73,10 +73,12 @@ func listShares(client *civogo.Client, ref string, stderr io.Writer) error {
 	return nil
 }
 
+var exit = os.Exit
+
 // fail prints err and exits non-zero.
 func fail(err error) {
 	utility.Error("%s", describeError(err))
-	os.Exit(1)
+	exit(1)
 }
 
 // describeError explains the two errors the API gives when Filestore is not
@@ -377,21 +379,12 @@ func connectionOutput(items []civogo.FilestoreNetworkConnection) *utility.Output
 	return ow
 }
 
-// printResult is printOne for a create, connect, update or resize: JSON is a
-// single object, like the other create commands.
-func printResult(ow *utility.OutputWriter) {
-	if common.OutputFormat == common.OutputFormatJSON {
-		ow.WriteSingleObjectJSON(common.PrettySet)
-		return
-	}
-	printOne(ow)
-}
-
-// printOne writes a single object in the format chosen with --output.
+// printOne writes one record in the format chosen with --output; JSON is a
+// single object.
 func printOne(ow *utility.OutputWriter) {
 	switch common.OutputFormat {
 	case common.OutputFormatJSON:
-		ow.WriteMultipleObjectsJSON(common.PrettySet)
+		ow.WriteSingleObjectJSON(common.PrettySet)
 	case common.OutputFormatCustom:
 		ow.WriteCustomOutput(common.OutputFields)
 	default:

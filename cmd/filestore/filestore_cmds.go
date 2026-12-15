@@ -100,7 +100,7 @@ It is 1 to 63 characters: letters, digits, '-', '_' and '.', starting and ending
 		case common.OutputFormatHuman:
 			fmt.Printf("The filestore %s with ID %s is %s\n", utility.Green(fs.Label), utility.Green(fs.ID), fs.Status)
 		default:
-			printResult(filestoreOutput([]civogo.Filestore{*fs}, true))
+			printOne(filestoreOutput([]civogo.Filestore{*fs}, true))
 		}
 	},
 }
@@ -134,12 +134,9 @@ func printDeleted(kind, id, label string) {
 	ow.StartLine()
 	ow.AppendDataWithLabel("id", id, "ID")
 	ow.AppendDataWithLabel(kind, label, kind)
-	switch common.OutputFormat {
-	case common.OutputFormatJSON:
-		ow.WriteSingleObjectJSON(common.PrettySet)
-	case common.OutputFormatCustom:
-		ow.WriteCustomOutput(common.OutputFields)
-	default:
-		fmt.Printf("The %s %s (%s) has been deleted\n", kind, utility.Green(label), id)
+	if common.OutputFormat != common.OutputFormatHuman {
+		printOne(ow)
+		return
 	}
+	fmt.Printf("The %s %s (%s) has been deleted\n", kind, utility.Green(label), id)
 }

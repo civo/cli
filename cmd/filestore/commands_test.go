@@ -144,3 +144,83 @@ func TestConnectHasNoWaitFlags(t *testing.T) {
 		}
 	}
 }
+
+func TestShowJSONIsASingleObject(t *testing.T) {
+	oldFormat, oldPretty := common.OutputFormat, common.PrettySet
+	t.Cleanup(func() { common.OutputFormat, common.PrettySet = oldFormat, oldPretty })
+	common.OutputFormat, common.PrettySet = common.OutputFormatJSON, false
+
+	api := commandAPI()
+	api.pages["/v2/filestores/fs-1/shares/sh-2?1"] = shareJSON("sh-2", "beta")
+	cases := []struct {
+		name string
+		run  func()
+		want string
+	}{
+		{"filestore show", func() { filestoreShowCmd.Run(filestoreShowCmd, []string{"mine"}) }, "fs-1"},
+		{"share show", func() { shareShowCmd.Run(shareShowCmd, []string{"mine", "beta"}) }, "sh-2"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			stdout := runCommand(t, api, "", true, tc.run)
+			var obj map[string]string
+			if err := json.Unmarshal([]byte(stdout), &obj); err != nil {
+				t.Fatalf("stdout is not a JSON object: %v\n%s", err, stdout)
+			}
+			if obj["id"] != tc.want {
+				t.Errorf("id = %q, want %q", obj["id"], tc.want)
+			}
+		})
+	}
+}
+
+type exited int
+
+func runExpectingExit(t *testing.T, api *fakeAPI, run func()) {
+	t.Helper()
+	oldExit := exit
+	exit = func(code int) { panic(exited(code)) }
+	t.Cleanup(func() { exit = oldExit })
+	runCommand(t, api, "", true, func() {
+		defer func() {
+			if r := recover(); r != exited(1) {
+				t.Errorf("command did not exit 1, recovered %v", r)
+			}
+		}()
+		run()
+	})
+}
+
+func TestBlankArgumentsFailBeforeAnyRequest(t *testing.T) {
+	oldNetwork, oldMountIP := connectNetwork, connectMountIP
+	oldSize, oldProtocols, oldPath := shareSizeGB, shareProtocols, sharePath
+	t.Cleanup(func() {
+		connectNetwork, connectMountIP = oldNetwork, oldMountIP
+		shareSizeGB, shareProtocols, sharePath = oldSize, oldProtocols, oldPath
+	})
+
+	cases := []struct {
+		name string
+		set  func()
+		run  func()
+	}{
+		{"connect blank network", func() { connectNetwork, connectMountIP = " ", "10.0.0.5" },
+			func() { networkConnectCmd.Run(networkConnectCmd, []string{"mine"}) }},
+		{"connect blank mount IP", func() { connectNetwork, connectMountIP = "net-a", "\t" },
+			func() { networkConnectCmd.Run(networkConnectCmd, []string{"mine"}) }},
+		{"filestore create blank label", func() {},
+			func() { filestoreCreateCmd.Run(filestoreCreateCmd, []string{" "}) }},
+		{"share create blank path", func() { shareSizeGB, shareProtocols, sharePath = "10", []string{"nfsv4"}, " " },
+			func() { shareCreateCmd.Run(shareCreateCmd, []string{"mine"}) }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.set()
+			api := commandAPI()
+			runExpectingExit(t, api, tc.run)
+			if n := len(api.requests); n != 0 {
+				t.Errorf("sent %d requests, want none", n)
+			}
+		})
+	}
+}

@@ -93,6 +93,9 @@ A share can be served over nfsv3, nfsv4 or nfsv3,nfsv4. An NFSv3 alias gives NFS
 		if shareNFSv3Alias != "" && !hasProtocol(protocols, civogo.FilestoreProtocolNFSv3) {
 			fail(errors.New("--nfsv3-alias needs the nfsv3 protocol in --protocols"))
 		}
+		if err := requireRef("share path", sharePath); err != nil {
+			fail(err)
+		}
 		client := newClient()
 		fs, err := resolveFilestore(client, args[0])
 		if err != nil {
@@ -210,5 +213,5 @@ func printShareResult(verb string, fs *civogo.Filestore, share *civogo.Filestore
 			formatGB(share.SizeGB), formatProtocols(share.Protocols), share.Status)
 		return
 	}
-	printResult(shareOutput([]civogo.FilestoreShare{*share}, true))
+	printOne(shareOutput([]civogo.FilestoreShare{*share}, true))
 }

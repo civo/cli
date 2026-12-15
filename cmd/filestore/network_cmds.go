@@ -39,7 +39,8 @@ var networkConnectCmd = &cobra.Command{
 	Example: "civo filestore network connect FILESTORE_LABEL --network NETWORK_NAME --mount-ip 10.0.0.50",
 	Short:   "Connect a filestore to a network so it can be mounted there",
 	Long: `Connect a filestore to a network so it can be mounted there.
-The connection becomes ready once a routable instance exists on the network; check with 'civo filestore network ls FILESTORE'.`,
+The command exits 0 once the connection is created; its status is shown by 'civo filestore network ls FILESTORE'.
+The exit code does not show that the connection is ready.`,
 	Args: cobra.ExactArgs(1),
 	Run: func(cmd *cobra.Command, args []string) {
 		if err := requireRef("network", connectNetwork); err != nil {
@@ -65,7 +66,7 @@ The connection becomes ready once a routable instance exists on the network; che
 			fmt.Printf("The connection from filestore %s to network %s (mount IP %s) was created: %s\n", utility.Green(fs.Label), utility.Green(network.Label), utility.Green(conn.MountIP), conn.Status)
 			return
 		}
-		printResult(connectionOutput([]civogo.FilestoreNetworkConnection{*conn}))
+		printOne(connectionOutput([]civogo.FilestoreNetworkConnection{*conn}))
 	},
 }
 
