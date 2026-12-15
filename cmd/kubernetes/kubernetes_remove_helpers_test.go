@@ -117,6 +117,25 @@ func TestShouldWaitForClusterGone(t *testing.T) {
 	if !shouldWaitForClusterGone(false, true) {
 		t.Fatal("--delete-volumes should imply waiting")
 	}
+	// --wait is independent of whether remote cleanup will run (e.g. --keep-firewalls).
+	if !shouldWaitForClusterGone(true, false) {
+		t.Fatal("--wait with nothing to clean up must still wait")
+	}
+}
+
+func TestDeleteThenWaitPhases(t *testing.T) {
+	// Multi-cluster --wait: every delete is requested before any wait, so total
+	// time is bounded by the slowest cluster rather than the sum of waits.
+	order := deleteThenWaitOrder(3, true)
+	want := []string{"delete:0", "delete:1", "delete:2", "wait:0", "wait:1", "wait:2"}
+	if strings.Join(order, ",") != strings.Join(want, ",") {
+		t.Fatalf("order = %v, want %v", order, want)
+	}
+	order = deleteThenWaitOrder(2, false)
+	want = []string{"delete:0", "delete:1"}
+	if strings.Join(order, ",") != strings.Join(want, ",") {
+		t.Fatalf("no-wait order = %v, want %v", order, want)
+	}
 }
 
 func TestLeftBehindFirewallsInfo(t *testing.T) {

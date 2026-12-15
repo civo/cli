@@ -108,7 +108,10 @@ var kubernetesRemoveCmd = &cobra.Command{
 		// --delete-kubeconfig-context is deprecated and now a no-op: removal is
 		// the default. --keep-kubeconfig is the only opt-out.
 		removeKubeconfig := shouldRemoveKubeconfigContext(keepKubeconfig)
+		doWait := shouldWaitForClusterGone(waitForDelete, deleteVolumes)
 
+		// Request every delete first so multi-cluster --wait is bounded by the
+		// slowest cluster, not the sum of per-cluster waits.
 		for _, t := range targets {
 			_, err = client.DeleteKubernetesCluster(t.ID)
 			if err != nil {
@@ -122,12 +125,14 @@ var kubernetesRemoveCmd = &cobra.Command{
 			if removeKubeconfig {
 				removeClusterKubeconfigEntries(t.Name, t.APIEndPoint, t.MasterIP)
 			}
+		}
 
+		for _, t := range targets {
 			willDeleteFirewall := firewallWillAutoDelete(keepFirewalls, t.FirewallInspected, t.FirewallExclusive, t.FirewallClusterOwned)
 			needsRemoteCleanup := (deleteVolumes && len(t.Volumes) > 0) || willDeleteFirewall
-			doWait := shouldWaitForClusterGone(waitForDelete, deleteVolumes)
 
-			if needsRemoteCleanup && doWait {
+			if doWait {
+				// --wait always waits, even when there is nothing to clean up.
 				if err := waitForClusterGone(client, t.ID, t.Name); err != nil {
 					utility.Warning("%s; skipping volume/firewall cleanup for this cluster. Delete leftovers manually once the cluster is gone", err)
 					if len(t.Volumes) > 0 {
@@ -135,6 +140,13 @@ var kubernetesRemoveCmd = &cobra.Command{
 					}
 					if willDeleteFirewall {
 						fmt.Fprint(os.Stderr, leftBehindFirewallsInfo(t.Name, []string{firewallLabel(t.FirewallID, t.FirewallName)}))
+					}
+					continue
+				}
+
+				if !needsRemoteCleanup {
+					if len(t.Volumes) > 0 {
+						fmt.Fprint(os.Stderr, leftBehindVolumesInfo(t.Name, t.Volumes, true))
 					}
 					continue
 				}

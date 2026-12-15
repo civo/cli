@@ -75,10 +75,11 @@ func firewallLooksClusterCreated(firewallName, clusterName string) bool {
 	return strings.EqualFold(firewallName, clusterFirewallNamePrefix+clusterName)
 }
 
-// shouldWaitForClusterGone reports whether the CLI should poll until the cluster
-// disappears before remote cleanup. Waiting is opt-in via --wait, or implied by
-// --delete-volumes (volume delete needs the cluster released). Default delete
-// only reports leftovers (#406) so we do not block for minutes per cluster.
+// shouldWaitForClusterGone reports whether the CLI should poll until each
+// cluster disappears. Waiting is opt-in via --wait, or implied by
+// --delete-volumes. When true, the command always waits (even with
+// --keep-firewalls / no volumes), then cleans up eligible remotes. Default
+// delete only reports leftovers (#406) so we do not block for minutes.
 func shouldWaitForClusterGone(waitFlag, deleteVolumes bool) bool {
 	return waitFlag || deleteVolumes
 }
@@ -111,6 +112,21 @@ func planVolumes(deleteVolumes bool, volumes []pendingVolume) (kept, deleting []
 		return nil, append([]pendingVolume(nil), volumes...)
 	}
 	return append([]pendingVolume(nil), volumes...), nil
+}
+
+// deleteThenWaitOrder records the multi-cluster control flow used by remove:
+// every delete is requested before any wait when waiting is enabled.
+func deleteThenWaitOrder(n int, wait bool) []string {
+	steps := make([]string, 0, n*2)
+	for i := 0; i < n; i++ {
+		steps = append(steps, fmt.Sprintf("delete:%d", i))
+	}
+	if wait {
+		for i := 0; i < n; i++ {
+			steps = append(steps, fmt.Sprintf("wait:%d", i))
+		}
+	}
+	return steps
 }
 
 // volumeNames returns display names for confirmation / leftover messages.
