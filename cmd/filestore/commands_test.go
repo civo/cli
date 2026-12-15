@@ -27,6 +27,12 @@ func commandAPI() *fakeAPI {
 
 func runCommand(t *testing.T, api *fakeAPI, stdin string, yes bool, run func()) string {
 	t.Helper()
+	stdout, _ := runCommandStreams(t, api, stdin, yes, run)
+	return stdout
+}
+
+func runCommandStreams(t *testing.T, api *fakeAPI, stdin string, yes bool, run func()) (string, string) {
+	t.Helper()
 	_, c := clientFor(t, api)
 	oldClient, oldYes, oldStdin := newClient, common.DefaultYes, os.Stdin
 	newClient = func() *civogo.Client { return c }
@@ -41,8 +47,7 @@ func runCommand(t *testing.T, api *fakeAPI, stdin string, yes bool, run func()) 
 	w.Close()
 	os.Stdin = r
 	t.Cleanup(func() { newClient, common.DefaultYes, os.Stdin = oldClient, oldYes, oldStdin; r.Close() })
-	stdout, _ := capture(t, run)
-	return stdout
+	return capture(t, run)
 }
 
 func deletes(api *fakeAPI) []string {
@@ -105,6 +110,53 @@ func TestDeleteCommandsConfirmation(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestFilestoreRemoveWarnsAboutConnections(t *testing.T) {
+	run := func() { filestoreRemoveCmd.Run(filestoreRemoveCmd, []string{"mine"}) }
+	const warning = "This also disconnects"
+	cases := []struct {
+		name        string
+		pages       map[string]string
+		status      map[string]int
+		wantWarning string
+	}{
+		{"no connections", map[string]string{"/v2/filestores/fs-1/networks?1": pageOf(1, 1, "")}, nil, ""},
+		{"two connections", map[string]string{"/v2/filestores/fs-1/networks?1": pageOf(1, 1, connJSON("c-1", "net-a")+","+connJSON("c-2", "net-b"))}, nil,
+			"This also disconnects 2 network connection(s) and takes down their mounts."},
+		{"list error", nil, map[string]int{"/v2/filestores/fs-1/networks?1": 500}, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			api := commandAPI()
+			for k, v := range tc.pages {
+				api.pages[k] = v
+			}
+			api.status = tc.status
+			stdout, stderr := runCommandStreams(t, api, "y\n", false, run)
+			if tc.wantWarning == "" && strings.Contains(stderr, warning) {
+				t.Errorf("unexpected warning in %q", stderr)
+			}
+			if tc.wantWarning != "" && !strings.Contains(stderr, tc.wantWarning) {
+				t.Errorf("stderr %q lacks %q", stderr, tc.wantWarning)
+			}
+			if got := deletes(api); len(got) != 1 || got[0] != "/v2/filestores/fs-1" {
+				t.Errorf("want one DELETE to the filestore, got %v (stdout %q)", got, stdout)
+			}
+		})
+	}
+	t.Run("with --yes the connections are not listed", func(t *testing.T) {
+		api := commandAPI()
+		_, stderr := runCommandStreams(t, api, "", true, run)
+		if strings.Contains(stderr, warning) {
+			t.Errorf("unexpected warning in %q", stderr)
+		}
+		for _, req := range api.requests {
+			if strings.Contains(req.URL.Path, "/networks") {
+				t.Errorf("unexpected request %s", req.URL.Path)
+			}
+		}
+	})
 }
 
 func TestResultJSONIsASingleObject(t *testing.T) {

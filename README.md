@@ -1725,6 +1725,8 @@ civo filestore share rm my-files data
 civo filestore rm my-files
 ```
 
+Removing a filestore also disconnects its networks and takes down any mounts through them.
+
 ## Object Stores
 
 #### Introduction
