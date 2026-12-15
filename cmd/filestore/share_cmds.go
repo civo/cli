@@ -187,7 +187,11 @@ var shareRemoveCmd = &cobra.Command{
 		if err != nil {
 			fail(err)
 		}
-		if !utility.UserConfirmedDeletion("share", common.DefaultYes, shareName(share)) {
+		confirmed, err := confirmDeletion("share", common.DefaultYes, shareName(share), "")
+		if err != nil {
+			fail(err)
+		}
+		if !confirmed {
 			fmt.Println("Operation aborted.")
 			return
 		}

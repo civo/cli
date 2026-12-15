@@ -87,7 +87,11 @@ var networkDisconnectCmd = &cobra.Command{
 		if err != nil {
 			fail(err)
 		}
-		if !utility.UserConfirmedDeletion("network connection", common.DefaultYes, fmt.Sprintf("%s (network %s)", conn.ID, conn.NetworkID)) {
+		confirmed, err := confirmDeletion("network connection", common.DefaultYes, fmt.Sprintf("%s (network %s)", conn.ID, conn.NetworkID), "")
+		if err != nil {
+			fail(err)
+		}
+		if !confirmed {
 			fmt.Println("Operation aborted.")
 			return
 		}

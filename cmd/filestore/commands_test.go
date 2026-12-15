@@ -2,6 +2,7 @@ package filestore
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
 	"strings"
@@ -69,10 +70,10 @@ func TestDeleteCommandsConfirmation(t *testing.T) {
 		{"network disconnect by connection ID", func() { networkDisconnectCmd.Run(networkDisconnectCmd, []string{"mine", "c-1"}) }, "/v2/filestores/fs-1/networks/c-1"},
 	}
 	for _, cmd := range cmds {
-		for _, decline := range []struct{ name, input string }{{"n", "n\n"}, {"eof", ""}} {
-			t.Run(cmd.name+" declined "+decline.name, func(t *testing.T) {
+		for _, input := range []string{"n\n", "no\n", "\n", "maybe\n"} {
+			t.Run(fmt.Sprintf("%s declined %q", cmd.name, input), func(t *testing.T) {
 				api := commandAPI()
-				stdout := runCommand(t, api, decline.input, false, cmd.run)
+				stdout := runCommand(t, api, input, false, cmd.run)
 				if got := deletes(api); len(got) != 0 {
 					t.Errorf("DELETE sent without confirmation: %v", got)
 				}
@@ -81,6 +82,20 @@ func TestDeleteCommandsConfirmation(t *testing.T) {
 				}
 			})
 		}
+		t.Run(cmd.name+" answered yes", func(t *testing.T) {
+			api := commandAPI()
+			runCommand(t, api, "y\n", false, cmd.run)
+			if got := deletes(api); len(got) != 1 || got[0] != cmd.wantPath {
+				t.Errorf("want exactly one DELETE to %s, got %v", cmd.wantPath, got)
+			}
+		})
+		t.Run(cmd.name+" EOF exits non-zero", func(t *testing.T) {
+			api := commandAPI()
+			runExpectingExitWith(t, api, "", false, cmd.run)
+			if got := deletes(api); len(got) != 0 {
+				t.Errorf("DELETE sent without confirmation: %v", got)
+			}
+		})
 		t.Run(cmd.name+" with --yes", func(t *testing.T) {
 			api := commandAPI()
 			runCommand(t, api, "", true, cmd.run)
@@ -180,10 +195,15 @@ type exited int
 
 func runExpectingExit(t *testing.T, api *fakeAPI, run func()) {
 	t.Helper()
+	runExpectingExitWith(t, api, "", true, run)
+}
+
+func runExpectingExitWith(t *testing.T, api *fakeAPI, stdin string, yes bool, run func()) {
+	t.Helper()
 	oldExit := exit
 	exit = func(code int) { panic(exited(code)) }
 	t.Cleanup(func() { exit = oldExit })
-	runCommand(t, api, "", true, func() {
+	runCommand(t, api, stdin, yes, func() {
 		defer func() {
 			if r := recover(); r != exited(1) {
 				t.Errorf("command did not exit 1, recovered %v", r)

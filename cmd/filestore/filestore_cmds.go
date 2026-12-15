@@ -117,7 +117,11 @@ var filestoreRemoveCmd = &cobra.Command{
 		if err != nil {
 			fail(err)
 		}
-		if !utility.UserConfirmedDeletion("filestore", common.DefaultYes, fs.Label) {
+		confirmed, err := confirmDeletion("filestore", common.DefaultYes, fs.Label, "")
+		if err != nil {
+			fail(err)
+		}
+		if !confirmed {
 			fmt.Println("Operation aborted.")
 			return
 		}
