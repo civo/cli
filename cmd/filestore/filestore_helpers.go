@@ -23,7 +23,6 @@ const availabilityNote = "Filestore is only offered in a subset of Civo regions,
 // maxShareSizeGB is the largest share the API accepts, in GiB.
 const maxShareSizeGB = 102400
 
-// newClient builds the v3 client for the current region, or exits.
 var newClient = func() *civogo.Client {
 	utility.EnsureCurrentRegion()
 	client, err := config.CivoAPIClient()
@@ -158,6 +157,9 @@ func formatGB(gb int64) string {
 
 // resolveFilestore gets a filestore by label or ID; the API resolves both.
 func resolveFilestore(client *civogo.Client, ref string) (*civogo.Filestore, error) {
+	if err := requireRef("filestore", ref); err != nil {
+		return nil, err
+	}
 	fs, err := client.GetFilestore(ref)
 	if err != nil {
 		if errors.Is(err, civogo.FilestoreNotFoundError) {
@@ -165,19 +167,34 @@ func resolveFilestore(client *civogo.Client, ref string) (*civogo.Filestore, err
 		}
 		return nil, err
 	}
+	if fs.ID == "" {
+		return nil, fmt.Errorf("filestore %q has no ID in the API response", ref)
+	}
 	return fs, nil
+}
+
+// requireRef rejects an empty or blank reference, which must never reach the
+// API or match an unlabeled object.
+func requireRef(kind, ref string) error {
+	if strings.TrimSpace(ref) == "" {
+		return fmt.Errorf("the %s must not be empty", kind)
+	}
+	return nil
 }
 
 // findShare resolves a share by ID or label. Labels are not unique, so more
 // than one match is an error rather than a guess.
 func findShare(client *civogo.Client, filestoreID, ref string) (*civogo.FilestoreShare, error) {
+	if err := requireRef("share", ref); err != nil {
+		return nil, err
+	}
 	list, err := client.ListFilestoreShares(filestoreID)
 	if err != nil {
 		return nil, err
 	}
 	var matches []civogo.FilestoreShare
 	for _, s := range list.Items {
-		if ref != "" && (s.ID == ref || s.Label == ref) {
+		if s.ID == ref || s.Label == ref {
 			matches = append(matches, s)
 		}
 	}
@@ -185,6 +202,9 @@ func findShare(client *civogo.Client, filestoreID, ref string) (*civogo.Filestor
 	case 0:
 		return nil, fmt.Errorf("share %q not found in this filestore", ref)
 	case 1:
+		if matches[0].ID == "" {
+			return nil, fmt.Errorf("share %q has no ID in the API response", ref)
+		}
 		return &matches[0], nil
 	}
 	ids := make([]string, len(matches))
@@ -247,13 +267,16 @@ func waitShareReady(client *civogo.Client, filestoreID string, share *civogo.Fil
 
 // findConnection resolves a network connection by its ID or its network ID.
 func findConnection(client *civogo.Client, filestoreID, ref string) (*civogo.FilestoreNetworkConnection, error) {
+	if err := requireRef("network connection", ref); err != nil {
+		return nil, err
+	}
 	items, err := allConnections(client, filestoreID)
 	if err != nil {
 		return nil, err
 	}
 	var matches []civogo.FilestoreNetworkConnection
 	for _, c := range items {
-		if ref != "" && (c.ID == ref || c.NetworkID == ref) {
+		if c.ID == ref || c.NetworkID == ref {
 			matches = append(matches, c)
 		}
 	}
@@ -261,6 +284,9 @@ func findConnection(client *civogo.Client, filestoreID, ref string) (*civogo.Fil
 	case 0:
 		return nil, fmt.Errorf("network connection %q not found on this filestore", ref)
 	case 1:
+		if matches[0].ID == "" {
+			return nil, fmt.Errorf("network connection %q has no ID in the API response", ref)
+		}
 		return &matches[0], nil
 	}
 	ids := make([]string, len(matches))
@@ -349,6 +375,16 @@ func connectionOutput(items []civogo.FilestoreNetworkConnection) *utility.Output
 		ow.AppendDataWithLabel("created_at", c.CreatedAt, "Created")
 	}
 	return ow
+}
+
+// printResult is printOne for a create, connect, update or resize: JSON is a
+// single object, like the other create commands.
+func printResult(ow *utility.OutputWriter) {
+	if common.OutputFormat == common.OutputFormatJSON {
+		ow.WriteSingleObjectJSON(common.PrettySet)
+		return
+	}
+	printOne(ow)
 }
 
 // printOne writes a single object in the format chosen with --output.

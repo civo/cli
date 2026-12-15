@@ -79,14 +79,12 @@ func init() {
 
 	networkConnectCmd.Flags().StringVarP(&connectNetwork, "network", "t", "", "The network name/ID to expose the filestore on (required)")
 	networkConnectCmd.Flags().StringVar(&connectMountIP, "mount-ip", "", "The IP from the network's range that clients mount against (required)")
-	networkConnectCmd.Flags().BoolVarP(&waitCreate, "wait", "w", false, "wait until the connection is ready")
-	networkConnectCmd.Flags().DurationVar(&waitTimeout, "wait-timeout", defaultWait.timeout, "with --wait, give up after this long")
 	_ = networkConnectCmd.MarkFlagRequired("network")
 	_ = networkConnectCmd.MarkFlagRequired("mount-ip")
 
 	shareCreateCmd.Flags().StringVarP(&sharePath, "path", "p", "", "The export path, such as /data, or / for the filestore root (required)")
 	shareCreateCmd.Flags().StringVarP(&shareSizeGB, "size-gb", "s", "", "The share size in GiB, 1 to 102400 (required)")
-	shareCreateCmd.Flags().StringSliceVar(&shareProtocols, "protocols", nil, "The NFS protocols to serve the share over: nfsv3, nfsv4 or both (required)")
+	shareCreateCmd.Flags().StringSliceVar(&shareProtocols, "protocols", nil, "The NFS protocols to serve the share over: nfsv3, nfsv4 or nfsv3,nfsv4 (required)")
 	shareCreateCmd.Flags().StringVarP(&shareLabel, "label", "l", "", "A label for the share")
 	shareCreateCmd.Flags().StringVar(&shareNFSv3Alias, "nfsv3-alias", "", "An export path alias for NFSv3 clients, needs the nfsv3 protocol")
 	shareCreateCmd.Flags().BoolVarP(&waitCreate, "wait", "w", false, "wait until the share is ready")
@@ -96,7 +94,7 @@ func init() {
 	_ = shareCreateCmd.MarkFlagRequired("protocols")
 	_ = shareCreateCmd.RegisterFlagCompletionFunc("protocols", cobra.FixedCompletions([]string{"nfsv3", "nfsv4"}, cobra.ShellCompDirectiveNoFileComp))
 
-	shareUpdateCmd.Flags().StringSliceVar(&shareProtocols, "protocols", nil, "The NFS protocols to serve the share over: nfsv3, nfsv4 or both (required)")
+	shareUpdateCmd.Flags().StringSliceVar(&shareProtocols, "protocols", nil, "The NFS protocols to serve the share over: nfsv3, nfsv4 or nfsv3,nfsv4 (required)")
 	shareUpdateCmd.Flags().BoolVarP(&waitCreate, "wait", "w", false, "wait until the share is ready")
 	shareUpdateCmd.Flags().DurationVar(&waitTimeout, "wait-timeout", defaultWait.timeout, "with --wait, give up after this long")
 	_ = shareUpdateCmd.MarkFlagRequired("protocols")

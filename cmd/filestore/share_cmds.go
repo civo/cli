@@ -79,7 +79,7 @@ var shareCreateCmd = &cobra.Command{
 
 The path is where clients mount the share: "/data", "/users/bob", or "/" for the filestore root.
 It cannot be changed afterwards. The size is in GiB, from 1 to 102400.
-A share can be served over nfsv3, nfsv4 or both. An NFSv3 alias gives NFSv3 clients a different path.`,
+A share can be served over nfsv3, nfsv4 or nfsv3,nfsv4. An NFSv3 alias gives NFSv3 clients a different path.`,
 	Args: cobra.ExactArgs(1),
 	Run: func(cmd *cobra.Command, args []string) {
 		size, err := parseSizeGB(shareSizeGB)
@@ -120,7 +120,7 @@ var shareUpdateCmd = &cobra.Command{
 	Example: "civo filestore share update FILESTORE_LABEL SHARE_LABEL_OR_ID --protocols nfsv3,nfsv4",
 	Short:   "Change the protocols of a share",
 	Long: `Change the NFS protocols a share is served over, given the filestore and the share by label or ID.
-The protocols you give replace the current ones: nfsv3, nfsv4 or both.`,
+The protocols you give replace the current ones: nfsv3, nfsv4 or nfsv3,nfsv4.`,
 	Args: cobra.ExactArgs(2),
 	Run: func(cmd *cobra.Command, args []string) {
 		protocols, err := parseProtocols(shareProtocols)
@@ -210,5 +210,5 @@ func printShareResult(verb string, fs *civogo.Filestore, share *civogo.Filestore
 			formatGB(share.SizeGB), formatProtocols(share.Protocols), share.Status)
 		return
 	}
-	printOne(shareOutput([]civogo.FilestoreShare{*share}, true))
+	printResult(shareOutput([]civogo.FilestoreShare{*share}, true))
 }

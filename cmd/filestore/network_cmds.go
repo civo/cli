@@ -38,43 +38,31 @@ var networkConnectCmd = &cobra.Command{
 	Aliases: []string{"add", "attach"},
 	Example: "civo filestore network connect FILESTORE_LABEL --network NETWORK_NAME --mount-ip 10.0.0.50",
 	Short:   "Connect a filestore to a network so it can be mounted there",
-	Args:    cobra.ExactArgs(1),
+	Long: `Connect a filestore to a network so it can be mounted there.
+The connection becomes ready once a routable instance exists on the network; check with 'civo filestore network ls FILESTORE'.`,
+	Args: cobra.ExactArgs(1),
 	Run: func(cmd *cobra.Command, args []string) {
-		client := newClient()
-		network, err := client.FindNetwork(connectNetwork)
-		if err != nil {
-			fail(fmt.Errorf("network %w", err))
+		if err := requireRef("network", connectNetwork); err != nil {
+			fail(err)
 		}
+		client := newClient()
 		fs, err := resolveFilestore(client, args[0])
 		if err != nil {
 			fail(err)
+		}
+		network, err := client.FindNetwork(connectNetwork)
+		if err != nil {
+			fail(fmt.Errorf("network %w", err))
 		}
 		conn, err := client.ConnectFilestoreNetwork(fs.ID, &civogo.ConnectFilestoreNetworkRequest{NetworkID: network.ID, MountIP: connectMountIP})
 		if err != nil {
 			fail(err)
 		}
-		if waitCreate {
-			stop := startSpinner(fmt.Sprintf("Connecting %s to %s ", fs.Label, network.Label))
-			err = waitUntil(waitSettings{interval: defaultWait.interval, timeout: waitTimeout, sleep: defaultWait.sleep, now: defaultWait.now},
-				"the connection to network "+network.Label, civogo.FilestoreConnectionStatusReady, civogo.FilestoreConnectionStatusFailed,
-				func() (string, error) {
-					cur, err := findConnection(client, fs.ID, conn.ID)
-					if err != nil {
-						return "", err
-					}
-					conn = cur
-					return cur.Status, nil
-				})
-			stop()
-			if err != nil {
-				fail(err)
-			}
-		}
 		if common.OutputFormat == common.OutputFormatHuman {
 			fmt.Printf("The filestore %s is connected to network %s, mount IP %s (%s)\n", utility.Green(fs.Label), utility.Green(network.Label), utility.Green(conn.MountIP), conn.Status)
 			return
 		}
-		printOne(connectionOutput([]civogo.FilestoreNetworkConnection{*conn}))
+		printResult(connectionOutput([]civogo.FilestoreNetworkConnection{*conn}))
 	},
 }
 

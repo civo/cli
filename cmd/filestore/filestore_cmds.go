@@ -24,7 +24,7 @@ If you wish to use a custom format, the available fields are:
 	* used
 	* created_at
 
-Example: civo filestore ls -o custom -f "ID: Label (Status)"`,
+Example: civo filestore ls -o custom -f "id: label (status)"`,
 	Args: cobra.NoArgs,
 	Run: func(cmd *cobra.Command, args []string) {
 		client := newClient()
@@ -71,6 +71,9 @@ var filestoreCreateCmd = &cobra.Command{
 It is 1 to 63 characters: letters, digits, '-', '_' and '.', starting and ending with a letter or digit.`,
 	Args: cobra.ExactArgs(1),
 	Run: func(cmd *cobra.Command, args []string) {
+		if err := requireRef("filestore label", args[0]); err != nil {
+			fail(err)
+		}
 		client := newClient()
 		fs, err := client.NewFilestore(&civogo.CreateFilestoreRequest{Label: args[0]})
 		if err != nil {
@@ -97,7 +100,7 @@ It is 1 to 63 characters: letters, digits, '-', '_' and '.', starting and ending
 		case common.OutputFormatHuman:
 			fmt.Printf("The filestore %s with ID %s is %s\n", utility.Green(fs.Label), utility.Green(fs.ID), fs.Status)
 		default:
-			printOne(filestoreOutput([]civogo.Filestore{*fs}, true))
+			printResult(filestoreOutput([]civogo.Filestore{*fs}, true))
 		}
 	},
 }
