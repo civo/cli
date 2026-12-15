@@ -332,8 +332,7 @@ func matchConnections(items []civogo.FilestoreNetworkConnection, ref string) []c
 	return matches
 }
 
-// confirmDeletion asks the user to confirm a delete. It returns false when the
-// user declines and an error when the answer cannot be read, so that a closed
+// confirmDeletion returns an error when the answer cannot be read, so a closed
 // stdin is not mistaken for a decline.
 func confirmDeletion(resourceType string, assumeYes bool, name, warning string) (bool, error) {
 	if assumeYes {
@@ -344,7 +343,7 @@ func confirmDeletion(resourceType string, assumeYes bool, name, warning string) 
 	}
 	utility.YellowConfirm("Are you sure you want to delete the %s %s (y/N) ?", utility.Green(name), resourceType)
 	answer, err := bufio.NewReader(os.Stdin).ReadString('\n')
-	if err != nil && strings.TrimSpace(answer) == "" {
+	if err != nil {
 		return false, fmt.Errorf("unable to read the confirmation: %w", err)
 	}
 	switch strings.ToLower(strings.TrimSpace(answer)) {

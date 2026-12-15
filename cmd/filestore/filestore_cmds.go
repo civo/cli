@@ -111,7 +111,7 @@ var filestoreRemoveCmd = &cobra.Command{
 	Example: "civo filestore rm FILESTORE_LABEL",
 	Short:   "Remove a filestore",
 	Long: `Remove a filestore, given its label or ID.
-Removing a filestore also disconnects its networks and takes down any mounts through them.`,
+Removing a filestore also disconnects its networks, so clients on those networks can no longer mount it.`,
 	Args: cobra.ExactArgs(1),
 	Run: func(cmd *cobra.Command, args []string) {
 		client := newClient()
@@ -134,17 +134,19 @@ Removing a filestore also disconnects its networks and takes down any mounts thr
 	},
 }
 
-// removalWarning is empty when the filestore has no connections or they cannot
-// be listed, so a failed listing never blocks the removal.
+// removalWarning is advisory: a failed listing is reported but never blocks the removal.
 func removalWarning(client *civogo.Client, filestoreID string) string {
 	if common.DefaultYes {
 		return ""
 	}
 	conns, err := allConnections(client, filestoreID)
-	if err != nil || len(conns) == 0 {
+	if err != nil {
+		return fmt.Sprintf("Could not list the filestore's network connections (%v); removing it may disconnect networks.", err)
+	}
+	if len(conns) == 0 {
 		return ""
 	}
-	return fmt.Sprintf("This also disconnects %d network connection(s) and takes down their mounts.", len(conns))
+	return fmt.Sprintf("This also disconnects %d network connection(s); clients on those networks can no longer mount it.", len(conns))
 }
 
 // printDeleted reports a delete in the format chosen with --output.

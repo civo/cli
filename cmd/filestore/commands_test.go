@@ -135,9 +135,41 @@ func TestNetworkDisconnectDoesNotMatchPartialNames(t *testing.T) {
 	}
 }
 
+func TestConfirmDeletionAnswers(t *testing.T) {
+	run := func() { shareRemoveCmd.Run(shareRemoveCmd, []string{"mine", "beta"}) }
+	for _, in := range []string{"y\n", "ye\n", "yes\n", "Y\n", "YES\n", " y \n"} {
+		t.Run(fmt.Sprintf("accept %q", in), func(t *testing.T) {
+			api := commandAPI()
+			runCommand(t, api, in, false, run)
+			if got := deletes(api); len(got) != 1 {
+				t.Errorf("want one DELETE, got %v", got)
+			}
+		})
+	}
+	for _, in := range []string{"yn\n", "y n\n", "yes please\n", "yikes\n", "n\n", "nope\n"} {
+		t.Run(fmt.Sprintf("decline %q", in), func(t *testing.T) {
+			api := commandAPI()
+			runCommand(t, api, in, false, run)
+			if got := deletes(api); len(got) != 0 {
+				t.Errorf("DELETE sent for %q: %v", in, got)
+			}
+		})
+	}
+	for _, in := range []string{"y", "yes", "ye"} {
+		t.Run(fmt.Sprintf("truncated %q fails closed", in), func(t *testing.T) {
+			api := commandAPI()
+			runExpectingExitWith(t, api, in, false, run)
+			if got := deletes(api); len(got) != 0 {
+				t.Errorf("DELETE sent for the unterminated answer %q: %v", in, got)
+			}
+		})
+	}
+}
+
 func TestFilestoreRemoveWarnsAboutConnections(t *testing.T) {
 	run := func() { filestoreRemoveCmd.Run(filestoreRemoveCmd, []string{"mine"}) }
 	const warning = "This also disconnects"
+	const listWarning = "Could not list the filestore's network connections"
 	cases := []struct {
 		name        string
 		pages       map[string]string
@@ -146,8 +178,11 @@ func TestFilestoreRemoveWarnsAboutConnections(t *testing.T) {
 	}{
 		{"no connections", map[string]string{"/v2/filestores/fs-1/networks?1": pageOf(1, 1, "")}, nil, ""},
 		{"two connections", map[string]string{"/v2/filestores/fs-1/networks?1": pageOf(1, 1, connJSON("c-1", "net-a")+","+connJSON("c-2", "net-b"))}, nil,
-			"This also disconnects 2 network connection(s) and takes down their mounts."},
-		{"list error", nil, map[string]int{"/v2/filestores/fs-1/networks?1": 500}, ""},
+			"This also disconnects 2 network connection(s); clients on those networks can no longer mount it."},
+		{"one connection", map[string]string{"/v2/filestores/fs-1/networks?1": pageOf(1, 1, connJSON("c-1", "net-a"))}, nil,
+			"This also disconnects 1 network connection(s); clients on those networks can no longer mount it."},
+		{"list error", nil, map[string]int{"/v2/filestores/fs-1/networks?1": 500},
+			"Could not list the filestore's network connections"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -157,7 +192,7 @@ func TestFilestoreRemoveWarnsAboutConnections(t *testing.T) {
 			}
 			api.status = tc.status
 			stdout, stderr := runCommandStreams(t, api, "y\n", false, run)
-			if tc.wantWarning == "" && strings.Contains(stderr, warning) {
+			if tc.wantWarning == "" && (strings.Contains(stderr, warning) || strings.Contains(stderr, listWarning)) {
 				t.Errorf("unexpected warning in %q", stderr)
 			}
 			if tc.wantWarning != "" && !strings.Contains(stderr, tc.wantWarning) {
@@ -168,6 +203,19 @@ func TestFilestoreRemoveWarnsAboutConnections(t *testing.T) {
 			}
 		})
 	}
+	t.Run("warning is shown when the removal is declined", func(t *testing.T) {
+		api := commandAPI()
+		stdout, stderr := runCommandStreams(t, api, "n\n", false, run)
+		if !strings.Contains(stderr, "This also disconnects 1 network connection(s)") {
+			t.Errorf("stderr %q lacks the warning", stderr)
+		}
+		if !strings.Contains(stdout, "Operation aborted.") {
+			t.Errorf("stdout %q lacks Operation aborted.", stdout)
+		}
+		if got := deletes(api); len(got) != 0 {
+			t.Errorf("DELETE sent after a decline: %v", got)
+		}
+	})
 	t.Run("with --yes the connections are not listed", func(t *testing.T) {
 		api := commandAPI()
 		_, stderr := runCommandStreams(t, api, "", true, run)
