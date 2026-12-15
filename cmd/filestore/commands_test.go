@@ -112,6 +112,29 @@ func TestDeleteCommandsConfirmation(t *testing.T) {
 	}
 }
 
+func TestNetworkDisconnectDoesNotMatchPartialNames(t *testing.T) {
+	for _, ref := range []string{"alp", "net", "ALPHA", "alpha-ne"} {
+		t.Run(ref, func(t *testing.T) {
+			api := commandAPI()
+			api.pages["/v2/networks?1"] = `[{"id":"net-a","label":"alpha-label","name":"alpha-net"}]`
+			runExpectingExitWith(t, api, "y\n", true, func() { networkDisconnectCmd.Run(networkDisconnectCmd, []string{"mine", ref}) })
+			if got := deletes(api); len(got) != 0 {
+				t.Errorf("DELETE sent for the partial name %q: %v", ref, got)
+			}
+		})
+	}
+	for _, ref := range []string{"alpha-net", "alpha-label"} {
+		t.Run(ref, func(t *testing.T) {
+			api := commandAPI()
+			api.pages["/v2/networks?1"] = `[{"id":"net-a","label":"alpha-label","name":"alpha-net"}]`
+			runCommand(t, api, "", true, func() { networkDisconnectCmd.Run(networkDisconnectCmd, []string{"mine", ref}) })
+			if got := deletes(api); len(got) != 1 || got[0] != "/v2/filestores/fs-1/networks/c-1" {
+				t.Errorf("want one DELETE of c-1, got %v", got)
+			}
+		})
+	}
+}
+
 func TestFilestoreRemoveWarnsAboutConnections(t *testing.T) {
 	run := func() { filestoreRemoveCmd.Run(filestoreRemoveCmd, []string{"mine"}) }
 	const warning = "This also disconnects"

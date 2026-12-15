@@ -269,7 +269,7 @@ func waitShareReady(client *civogo.Client, filestoreID string, share *civogo.Fil
 }
 
 // findConnection resolves a network connection by its ID, its network ID or
-// the name or label of its network.
+// the exact name or label of its network.
 func findConnection(client *civogo.Client, filestoreID, ref string) (*civogo.FilestoreNetworkConnection, error) {
 	if err := requireRef("network connection", ref); err != nil {
 		return nil, err
@@ -280,13 +280,9 @@ func findConnection(client *civogo.Client, filestoreID, ref string) (*civogo.Fil
 	}
 	matches := matchConnections(items, ref)
 	if len(matches) == 0 {
-		network, err := client.FindNetwork(ref)
-		switch {
-		case err == nil:
-			matches = matchConnections(items, network.ID)
-		case errors.Is(err, civogo.ZeroMatchesError):
-		default:
-			return nil, fmt.Errorf("network %w", err)
+		matches, err = matchConnectionsByNetworkName(client, items, ref)
+		if err != nil {
+			return nil, err
 		}
 	}
 	switch len(matches) {
@@ -303,6 +299,27 @@ func findConnection(client *civogo.Client, filestoreID, ref string) (*civogo.Fil
 		ids[i] = m.ID
 	}
 	return nil, fmt.Errorf("more than one network connection matches %q (%s), use the connection ID", ref, strings.Join(ids, ", "))
+}
+
+// A substring match would let a short ref disconnect an unrelated network.
+func matchConnectionsByNetworkName(client *civogo.Client, items []civogo.FilestoreNetworkConnection, ref string) ([]civogo.FilestoreNetworkConnection, error) {
+	networks, err := client.ListNetworks()
+	if err != nil {
+		return nil, fmt.Errorf("list networks: %w", err)
+	}
+	named := make(map[string]bool)
+	for _, n := range networks {
+		if n.Name == ref || n.Label == ref {
+			named[n.ID] = true
+		}
+	}
+	var matches []civogo.FilestoreNetworkConnection
+	for _, c := range items {
+		if named[c.NetworkID] {
+			matches = append(matches, c)
+		}
+	}
+	return matches, nil
 }
 
 func matchConnections(items []civogo.FilestoreNetworkConnection, ref string) []civogo.FilestoreNetworkConnection {

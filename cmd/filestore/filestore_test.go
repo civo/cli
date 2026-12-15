@@ -226,6 +226,7 @@ func TestFindConnection(t *testing.T) {
 	api := &fakeAPI{pages: map[string]string{
 		"/v2/filestores/fs-1/networks?1": pageOf(1, 2, conn("c-1", "net-a")),
 		"/v2/filestores/fs-1/networks?2": pageOf(2, 2, conn("c-2", "net-b")+","+conn("c-3", "net-b")+","+conn("c-4", "")),
+		"/v2/networks?1":                 `[{"id":"net-a","label":"alpha","name":"alpha"}]`,
 	}}
 	_, c := clientFor(t, api)
 	if got, err := findConnection(c, "fs-1", "net-b"); err == nil {
@@ -239,8 +240,8 @@ func TestFindConnection(t *testing.T) {
 	if err != nil || got.ID != "c-1" {
 		t.Fatalf("by network ID: %+v, %v", got, err)
 	}
-	if _, err := findConnection(c, "fs-1", "zzz"); err == nil {
-		t.Error("expected not found")
+	if _, err := findConnection(c, "fs-1", "zzz"); err == nil || !strings.Contains(err.Error(), `network connection "zzz" not found on this filestore`) {
+		t.Errorf("expected the not found error, got %v", err)
 	}
 	if got, err := findConnection(c, "fs-1", ""); err == nil {
 		t.Errorf("findConnection(\"\") matched the connection without a network ID: %+v", got)
@@ -253,27 +254,45 @@ func TestFindConnection(t *testing.T) {
 }
 
 func TestFindConnectionByNetworkName(t *testing.T) {
-	api := &fakeAPI{pages: map[string]string{
-		"/v2/filestores/fs-1/networks?1": pageOf(1, 1, connJSON("c-1", "net-a")+","+connJSON("c-2", "net-b")),
-		"/v2/networks?1":                 `[{"id":"net-a","label":"alpha","name":"alpha"},{"id":"net-b","label":"bravo","name":"bravo"},{"id":"net-c","label":"charlie","name":"charlie"}]`,
-	}}
-	_, c := clientFor(t, api)
+	const networks = `[{"id":"net-a","label":"alpha-label","name":"alpha-net"},{"id":"net-b","label":"bravo","name":"bravo"},{"id":"net-c","label":"charlie","name":"charlie"},` +
+		`{"id":"net-d","label":"shared","name":"dup-d"},{"id":"net-e","label":"shared","name":"dup-e"}]`
 	tests := []struct {
-		name, ref, wantID string
+		name, ref string
+		conns     []string
+		wantID    string
+		wantErr   string
 	}{
-		{"connection ID", "c-2", "c-2"},
-		{"network ID", "net-a", "c-1"},
-		{"network name", "bravo", "c-2"},
-		{"network name without a connection", "charlie", ""},
-		{"unknown name", "zzz", ""},
-		{"blank", " ", ""},
+		{"connection ID", "c-2", []string{"c-1:net-a", "c-2:net-b"}, "c-2", ""},
+		{"network ID", "net-a", []string{"c-1:net-a", "c-2:net-b"}, "c-1", ""},
+		{"exact name", "alpha-net", []string{"c-1:net-a", "c-2:net-b"}, "c-1", ""},
+		{"exact label", "alpha-label", []string{"c-1:net-a", "c-2:net-b"}, "c-1", ""},
+		{"prefix of a name", "alp", []string{"c-1:net-a"}, "", "not found on this filestore"},
+		{"suffix of a name", "net", []string{"c-1:net-a"}, "", "not found on this filestore"},
+		{"prefix of a label", "alpha-lab", []string{"c-1:net-a"}, "", "not found on this filestore"},
+		{"different case", "ALPHA-NET", []string{"c-1:net-a"}, "", "not found on this filestore"},
+		{"prefix of a network ID", "net-", []string{"c-1:net-a"}, "", "not found on this filestore"},
+		{"network without a connection", "charlie", []string{"c-1:net-a"}, "", `network connection "charlie" not found on this filestore`},
+		{"unknown name", "zzz", []string{"c-1:net-a"}, "", `network connection "zzz" not found on this filestore`},
+		{"blank", " ", []string{"c-1:net-a"}, "", "the network connection must not be empty"},
+		{"label shared by two connected networks", "shared", []string{"c-1:net-d", "c-2:net-e"}, "", "more than one network connection matches"},
+		{"label shared but only one connected", "shared", []string{"c-1:net-d"}, "c-1", ""},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
+			var conns []string
+			for _, c := range tc.conns {
+				id, net, _ := strings.Cut(c, ":")
+				conns = append(conns, connJSON(id, net))
+			}
+			api := &fakeAPI{pages: map[string]string{
+				"/v2/filestores/fs-1/networks?1": pageOf(1, 1, strings.Join(conns, ",")),
+				"/v2/networks?1":                 networks,
+			}}
+			_, c := clientFor(t, api)
 			got, err := findConnection(c, "fs-1", tc.ref)
-			if tc.wantID == "" {
-				if err == nil {
-					t.Fatalf("expected an error, got %+v", got)
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("got %+v, %v; want an error containing %q", got, err, tc.wantErr)
 				}
 				return
 			}
@@ -282,9 +301,17 @@ func TestFindConnectionByNetworkName(t *testing.T) {
 			}
 		})
 	}
-	_, err := findConnection(c, "fs-1", "charlie")
-	if err == nil || !strings.Contains(err.Error(), "not found on this filestore") {
-		t.Errorf("a network without a connection must give the not found error, got %v", err)
+}
+
+func TestFindConnectionListNetworksError(t *testing.T) {
+	api := &fakeAPI{
+		pages:  map[string]string{"/v2/filestores/fs-1/networks?1": pageOf(1, 1, connJSON("c-1", "net-a"))},
+		status: map[string]int{"/v2/networks?1": 500},
+	}
+	_, c := clientFor(t, api)
+	got, err := findConnection(c, "fs-1", "alpha")
+	if err == nil || !strings.Contains(err.Error(), "list networks") || strings.Contains(err.Error(), "not found on this filestore") {
+		t.Errorf("got %+v, %v; want a list networks error", got, err)
 	}
 }
 
