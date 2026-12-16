@@ -193,7 +193,11 @@ var shareRemoveCmd = &cobra.Command{
 		if _, err := client.DeleteFilestoreShare(fs.ID, share.ID); err != nil {
 			fail(err)
 		}
-		printDeleted("share", share.ID, shareName(share))
+		field := "share"
+		if share.Label == "" {
+			field = "path"
+		}
+		printDeleted("share", field, share.ID, shareName(share))
 	},
 }
 

@@ -129,7 +129,7 @@ Removing a filestore also disconnects its networks, so clients on those networks
 		if _, err := client.DeleteFilestore(fs.ID); err != nil {
 			fail(err)
 		}
-		printDeleted("filestore", fs.ID, fs.Label)
+		printDeleted("filestore", "filestore", fs.ID, fs.Label)
 	},
 }
 
@@ -148,15 +148,17 @@ func removalWarning(client *civogo.Client, filestoreID string) string {
 	return fmt.Sprintf("This also disconnects %d network connection(s); clients on those networks can no longer mount it.", len(conns))
 }
 
-// printDeleted reports a delete in the format chosen with --output.
-func printDeleted(kind, id, label string) {
+// printDeleted reports a delete in the format chosen with --output. field is
+// the JSON key and column for value, which is the label or, for an unlabelled
+// share, its path.
+func printDeleted(kind, field, id, value string) {
 	ow := utility.NewOutputWriter()
 	ow.StartLine()
 	ow.AppendDataWithLabel("id", id, "ID")
-	ow.AppendDataWithLabel(kind, label, kind)
+	ow.AppendDataWithLabel(field, value, field)
 	if common.OutputFormat != common.OutputFormatHuman {
 		printOne(ow)
 		return
 	}
-	fmt.Printf("The %s %s (%s) has been deleted\n", kind, utility.Green(label), id)
+	fmt.Printf("The %s %s (%s) has been deleted\n", kind, utility.Green(value), id)
 }

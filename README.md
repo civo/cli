@@ -1719,7 +1719,7 @@ civo filestore share resize my-files data --size-gb 200 --wait
 civo filestore share rm my-files data
 ```
 
-`share update` sets the protocols the share is served over (`nfsv3`, `nfsv4` or `nfsv3,nfsv4`). The API currently only allows adding a protocol; removing one is refused because clients may be mounted over it. `share resize` sets the new size in GiB (1 to 102400).
+`share update` sets the protocols the share is served over (`nfsv3`, `nfsv4` or `nfsv3,nfsv4`). See `civo filestore share update --help` for the limits on changing protocols. `share resize` sets the new size in GiB (1 to 102400).
 
 #### Deleting filestores
 

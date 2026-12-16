@@ -186,6 +186,7 @@ func findShare(client *civogo.Client, filestoreID, ref string) (*civogo.Filestor
 	if err := requireRef("share", ref); err != nil {
 		return nil, err
 	}
+	ref = strings.TrimSpace(ref)
 	list, err := client.ListFilestoreShares(filestoreID)
 	if err != nil {
 		return nil, err
@@ -276,6 +277,7 @@ func findConnection(client *civogo.Client, filestoreID, ref string) (*civogo.Fil
 	if err := requireRef("network connection", ref); err != nil {
 		return nil, err
 	}
+	ref = strings.TrimSpace(ref)
 	items, err := allConnections(client, filestoreID)
 	if err != nil {
 		return nil, err
@@ -303,12 +305,21 @@ func findConnection(client *civogo.Client, filestoreID, ref string) (*civogo.Fil
 	return nil, fmt.Errorf("more than one network connection matches %q (%s), use the connection ID", ref, strings.Join(ids, ", "))
 }
 
-// matchingNetworks returns the networks whose ID, name or label equals ref. A
-// substring match would let a short ref reach an unrelated network.
+// matchingNetworks returns the network whose ID equals ref, else the networks
+// whose name or label equals ref. A substring match would let a short ref reach
+// an unrelated network.
 func matchingNetworks(networks []civogo.Network, ref string) []civogo.Network {
 	var matches []civogo.Network
 	for _, n := range networks {
-		if n.ID == ref || n.Name == ref || n.Label == ref {
+		if n.ID == ref {
+			matches = append(matches, n)
+		}
+	}
+	if len(matches) > 0 {
+		return matches
+	}
+	for _, n := range networks {
+		if n.Name == ref || n.Label == ref {
 			matches = append(matches, n)
 		}
 	}
@@ -320,6 +331,7 @@ func resolveNetwork(client *civogo.Client, ref string) (*civogo.Network, error) 
 	if err := requireRef("network", ref); err != nil {
 		return nil, err
 	}
+	ref = strings.TrimSpace(ref)
 	networks, err := client.ListNetworks()
 	if err != nil {
 		return nil, fmt.Errorf("list networks: %w", err)
