@@ -136,6 +136,23 @@ and so on. The main components of Civo CLI are outlined in the following section
 
 Every user receives a reminder to update the CLI once in 24 hours as well as notified to update the CLI version in case of any error. Run `civo update` to update the CLI to the latest version.
 
+### Disabling Version Checks
+
+You can opt out of automatic version checks in one of two ways:
+
+- **Environment Variable**: Set `CIVO_NO_VERSION_CHECK` to `1` (or `true`, `yes`, `on`):
+  ```sh
+  export CIVO_NO_VERSION_CHECK=1
+  ```
+- **Configuration File**: Add `disable_version_check: true` under `meta` in `~/.civo.json`:
+  ```json
+  {
+    "meta": {
+      "disable_version_check": true
+    }
+  }
+  ```
+
 ## Docker Usage
 
 Civo's CLI utility can also run within a Docker container, if you prefer to keep your base OS clean.
@@ -407,8 +424,6 @@ $ civo size ls
 | g3.xlarge          | Extra Large                    | Instance   |   6 |   16384 | 150 |
 +--------------------+--------------------------------+------------+-----+---------+-----+
 | g3.2xlarge         | 2X Large                       | Instance   |   8 |   32768 | 200 |
-+--------------------+--------------------------------+------------+-----+---------+-----+
-| g4s.kube.xsmall    | Extra Small - Standard         | Kubernetes |   1 |    1024 |  30 |
 +--------------------+--------------------------------+------------+-----+---------+-----+
 | g4s.kube.small     | Small - Standard               | Kubernetes |   1 |    2048 |  40 |
 +--------------------+--------------------------------+------------+-----+---------+-----+
@@ -913,8 +928,6 @@ $ civo kubernetes size
 +--------------------+--------------------------------+------------+-----------+---------+--------+------------+
 | Name               | Description                    | Type       | CPU Cores | RAM MB  | SSD GB | Selectable |
 +--------------------+--------------------------------+------------+-----------+---------+--------+------------+
-| g4s.kube.xsmall    | Extra Small - Standard         | Kubernetes |         1 |    1024 |     30 | Yes        |
-+--------------------+--------------------------------+------------+-----------+---------+--------+------------+
 | g4s.kube.small     | Small - Standard               | Kubernetes |         1 |    2048 |     40 | Yes        |
 +--------------------+--------------------------------+------------+-----------+---------+--------+------------+
 | g4s.kube.medium    | Medium - Standard              | Kubernetes |         2 |    4096 |     50 | Yes        |
@@ -974,7 +987,7 @@ $ civo kubernetes size
 
 #### Create a cluster
 
-You can create a cluster by running `civo kubernetes create` with a cluster name parameter, as well as any options you provide:
+You can create a cluster by running `civo kubernetes create` with an optional cluster name (a random one is picked if you leave it out), as well as any options you provide:
 
 ```bash
 -a, --applications string          optional, use names shown by running 'civo kubernetes applications ls'
@@ -1064,7 +1077,7 @@ civo kubernetes config my-first-cluster -s
 Saved config to ~/.kube/config
 ```
 
-If you already have a `~/.kube/config` file, any cluster configuration that is saved will be _overwritten_ unless you also pass the `--merge` option. If you have multiple cluster configurations, merging allows you to switch contexts at will. If you prefer to save the configuration in another place, just use the parameter `--local-path` or `-p` and the path. If you use `--switch` the cli will automatically change the kubernetes context to the new cluster.
+If you already have a `~/.kube/config` file, any cluster configuration that is saved will be _overwritten_ unless you also pass the `--merge` option. If you have multiple cluster configurations, merging allows you to switch contexts at will. If `$KUBECONFIG` is set (to a single file or a multipath list), `config --save`, `create --save`, and `update-kubeconfig` write to the first path in that list instead of always using `~/.kube/config` (kubectl convention). If you prefer to save the configuration in another place, just use the parameter `--local-path` or `-p` and the path. If you use `--switch` the cli will automatically change the kubernetes context to the new cluster.
 
 ```sh
 civo kubernetes config my-first-cluster -s --merge
@@ -1421,16 +1434,35 @@ We don't offer registration of domains names, this is purely for hosting the DNS
 
 #### Set Up a New Domain
 
-Any user can add a domain name (that has been registered elsewhere) to be managed by Civo.com. You should adjust the nameservers of your domain (through your registrar) to point to `ns0.civo.com` and `ns1.civo.com`.
+Any user can add a domain name (that has been registered elsewhere) to be managed by Civo.com. A new domain is pending until you verify that you own it. Civo does not serve the records of a pending domain.
 
 The command to set up a new domain is `civo domain create domainname`:
 
 ```sh
 $ civo domain create civoclidemo.xyz
 Created a domain called civoclidemo.xyz with ID 418181b2-fcd2-46a2-ba7f-c843c331e79b
+The domain is pending verification. Its records are not served until it is verified.
+To verify it, publish this TXT record at your current DNS provider:
+Name:  _civo-challenge.civoclidemo.xyz
+Value: civo-domain-verification=0123456789abcdef
+Then run: civo domain verify civoclidemo.xyz
+After it is verified, point your domain registrar to Civo nameservers:
+ns0.civo.com
+ns1.civo.com
 ```
 
-You can then proceed to add DNS records to this domain.
+You can add DNS records to the domain while it is pending. Civo serves them after the domain is verified.
+
+#### Verify a Domain
+
+Publish the TXT record from `civo domain create` (or `civo domain show`) at your current DNS provider, then call `civo domain verify domainname`:
+
+```sh
+$ civo domain verify civoclidemo.xyz
+The domain civoclidemo.xyz (418181b2-fcd2-46a2-ba7f-c843c331e79b) is verified
+```
+
+After the domain is verified, adjust the nameservers of your domain (through your registrar) to point to `ns0.civo.com` and `ns1.civo.com`.
 
 #### List Domain Names
 
@@ -1438,11 +1470,22 @@ To see your created domains, call `civo domain list`:
 
 ```sh
 $ civo domain list
-+--------------------------------------+-----------------+
-| ID                                   | Name            |
-+--------------------------------------+-----------------+
-| 418181b2-fcd2-46a2-ba7f-c843c331e79b | civoclidemo.xyz |
-+--------------------------------------+-----------------+
++--------------------------------------+-----------------+----------+
+| ID                                   | Name            | Verified |
++--------------------------------------+-----------------+----------+
+| 418181b2-fcd2-46a2-ba7f-c843c331e79b | civoclidemo.xyz | No       |
++--------------------------------------+-----------------+----------+
+```
+
+To see a single domain, including the TXT record to publish while it is pending, call `civo domain show domainname`:
+
+```sh
+$ civo domain show civoclidemo.xyz
+                       ID : 418181b2-fcd2-46a2-ba7f-c843c331e79b
+                     Name : civoclidemo.xyz
+                 Verified : No
+ Verification Record Name : _civo-challenge.civoclidemo.xyz
+Verification Record Value : civo-domain-verification=0123456789abcdef
 ```
 
 #### Deleting a Domain
@@ -1845,8 +1888,6 @@ $ civo sizes list
 +--------------------+--------------------------------+------------+-----+---------+-----+
 | g3.2xlarge         | 2X Large                       | Instance   |   8 |   32768 | 200 |
 +--------------------+--------------------------------+------------+-----+---------+-----+
-| g4s.kube.xsmall    | Extra Small - Standard         | Kubernetes |   1 |    1024 |  30 |
-+--------------------+--------------------------------+------------+-----+---------+-----+
 | g4s.kube.small     | Small - Standard               | Kubernetes |   1 |    2048 |  40 |
 +--------------------+--------------------------------+------------+-----+---------+-----+
 | g4s.kube.medium    | Medium - Standard              | Kubernetes |   2 |    4096 |  50 |
@@ -1967,8 +2008,6 @@ Also you can use `--filter` to filter the result by the type, the avalible optio
 $ civo sizes list --filter kubernetes
 +--------------------+--------------------------------+------------+-----+---------+-----+
 | Name               | Description                    | Type       | CPU | RAM     | SSD |
-+--------------------+--------------------------------+------------+-----+---------+-----+
-| g4s.kube.xsmall    | Extra Small - Standard         | Kubernetes |   1 |    1024 |  30 |
 +--------------------+--------------------------------+------------+-----+---------+-----+
 | g4s.kube.small     | Small - Standard               | Kubernetes |   1 |    2048 |  40 |
 +--------------------+--------------------------------+------------+-----+---------+-----+
@@ -2153,6 +2192,8 @@ $ civo volume ls
 | 59076ec8-edba-4071-80d0-e9cfcce37b12 | CLI-demo-volume                          | Default |          |          | 25 GB |             | available |
 +--------------------------------------+------------------------------------------+---------+----------+----------+-------+-------------+-----------+
 ```
+
+When the API reports it, the list also shows a `Delivered` column (the size the volume currently provides, which lags `Size` while a resize is in progress and stays put when one fails) and a `Resize` column (the state of the most recent resize and, when it did not complete, the platform's reason).
 
 #### Deleting Volumes
 

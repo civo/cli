@@ -22,12 +22,12 @@ var instanceSizeCmd = &cobra.Command{
 		utility.EnsureCurrentRegion()
 
 		client, err := config.CivoAPIClient()
-		if common.RegionSet != "" {
-			client.Region = common.RegionSet
-		}
 		if err != nil {
 			utility.Error("Creating the connection to Civo's API failed with %s", err)
 			os.Exit(1)
+		}
+		if common.RegionSet != "" {
+			client.Region = common.RegionSet
 		}
 
 		filter := []civogo.InstanceSize{}
@@ -38,7 +38,7 @@ var instanceSizeCmd = &cobra.Command{
 		}
 
 		for _, size := range sizes {
-			if strings.Contains(size.Name, ".kube.") || strings.Contains(size.Name, ".k3s.") || strings.Contains(size.Name, ".db.") || strings.Contains(size.Name, ".kf.") {
+			if strings.Contains(size.Name, ".kube.") || strings.Contains(size.Name, ".k3s.") || strings.Contains(size.Name, ".db.") {
 				continue
 			}
 			filter = append(filter, size)

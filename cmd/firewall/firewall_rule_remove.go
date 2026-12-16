@@ -27,12 +27,12 @@ var firewallRuleRemoveCmd = &cobra.Command{
 		utility.EnsureCurrentRegion()
 
 		client, err := config.CivoAPIClient()
-		if common.RegionSet != "" {
-			client.Region = common.RegionSet
-		}
 		if err != nil {
 			utility.Error("Creating the connection to Civo's API failed with %s", err)
 			os.Exit(1)
+		}
+		if common.RegionSet != "" {
+			client.Region = common.RegionSet
 		}
 
 		firewall, err := client.FindFirewall(args[0])
@@ -45,6 +45,8 @@ var firewallRuleRemoveCmd = &cobra.Command{
 				utility.Error("sorry we found more than one firewall with that name in your account")
 				os.Exit(1)
 			}
+			utility.Error("%s", err)
+			os.Exit(1)
 		}
 
 		if len(args) == 2 {
@@ -58,6 +60,8 @@ var firewallRuleRemoveCmd = &cobra.Command{
 					utility.Error("sorry we found more than one firewall rule in your account")
 					os.Exit(1)
 				}
+				utility.Error("%s", err)
+				os.Exit(1)
 			}
 			firewallRuleList = append(firewallRuleList, utility.Resource{ID: rule.ID, Name: rule.Label})
 		} else {

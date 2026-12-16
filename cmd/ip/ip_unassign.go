@@ -25,12 +25,12 @@ civo ip Unassign <ip id>`,
 		utility.EnsureCurrentRegion()
 
 		client, err := config.CivoAPIClient()
-		if common.RegionSet != "" {
-			client.Region = common.RegionSet
-		}
 		if err != nil {
 			utility.Error("Creating the connection to Civo's API failed with %s", err)
 			os.Exit(1)
+		}
+		if common.RegionSet != "" {
+			client.Region = common.RegionSet
 		}
 
 		ip, err := client.FindIP(args[0])
@@ -45,6 +45,8 @@ civo ip Unassign <ip id>`,
 				utility.Error("%s", err)
 				os.Exit(1)
 			}
+			utility.Error("%s", err)
+			os.Exit(1)
 		}
 		if utility.UserConfirmedUnassign("ip", common.DefaultYes, ip.Name) {
 			_, err = client.UnassignIP(ip.ID, client.Region)

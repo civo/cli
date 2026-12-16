@@ -5,7 +5,6 @@ import (
 	"math"
 
 	"os"
-	"runtime"
 	"strings"
 
 	"github.com/civo/civogo"
@@ -13,24 +12,6 @@ import (
 
 	"github.com/civo/cli/config"
 )
-
-// CheckOS is a function to check the OS of the user
-func CheckOS() string {
-	os := runtime.GOOS
-	var returnValue string
-	switch os {
-	case "windows":
-		returnValue = "windows"
-	case "darwin":
-		returnValue = "darwin"
-	case "linux":
-		returnValue = "linux"
-	default:
-		fmt.Printf("%s.\n", os)
-	}
-
-	return returnValue
-}
 
 // CheckQuotaPercent function to check the percent of the quota
 func CheckQuotaPercent(limit int, usage int) string {
@@ -79,6 +60,10 @@ func CheckAPPName(appName string) bool {
 	if err != nil {
 		return false
 	}
+	// The marketplace catalogue isn't region-scoped; sending the user's
+	// region can 404 with database_region_not_found for regions the
+	// marketplace backend doesn't know about.
+	client.Region = ""
 
 	allAPP, err := client.ListKubernetesMarketplaceApplications()
 	if err != nil {
@@ -100,6 +85,10 @@ func ListDefaultApps() ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	// The marketplace catalogue isn't region-scoped; sending the user's
+	// region can 404 with database_region_not_found for regions the
+	// marketplace backend doesn't know about.
+	client.Region = ""
 
 	allApps, err := client.ListKubernetesMarketplaceApplications()
 	if err != nil {
