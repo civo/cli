@@ -2,6 +2,7 @@ package loadbalancer
 
 import (
 	"errors"
+	"strconv"
 
 	"github.com/spf13/cobra"
 )
@@ -18,6 +19,17 @@ var LoadBalancerCmd = &cobra.Command{
 		}
 		return errors.New("a valid subcommand is required")
 	},
+}
+
+// sessionAffinityTimeout formats a session affinity timeout in seconds for the
+// ls output and for show -o custom (show -o json prints the API struct). The
+// API leaves the timeout out when none is set, so 0 becomes "" and ls -o json
+// leaves it out too, like an empty session_affinity.
+func sessionAffinityTimeout(seconds int32) string {
+	if seconds == 0 {
+		return ""
+	}
+	return strconv.Itoa(int(seconds))
 }
 
 func init() {
