@@ -2,7 +2,9 @@ package filestore
 
 import (
 	"fmt"
+	"net"
 	"os"
+	"strings"
 
 	"github.com/civo/civogo"
 	"github.com/civo/cli/common"
@@ -49,16 +51,20 @@ The exit code does not show that the connection is ready.`,
 		if err := requireRef("mount IP", connectMountIP); err != nil {
 			fail(err)
 		}
+		mountIP := strings.TrimSpace(connectMountIP)
+		if net.ParseIP(mountIP) == nil {
+			fail(fmt.Errorf("invalid mount IP %q, use an IP address from the network's range", connectMountIP))
+		}
 		client := newClient()
 		fs, err := resolveFilestore(client, args[0])
 		if err != nil {
 			fail(err)
 		}
-		network, err := client.FindNetwork(connectNetwork)
+		network, err := resolveNetwork(client, connectNetwork)
 		if err != nil {
-			fail(fmt.Errorf("network %w", err))
+			fail(err)
 		}
-		conn, err := client.ConnectFilestoreNetwork(fs.ID, &civogo.ConnectFilestoreNetworkRequest{NetworkID: network.ID, MountIP: connectMountIP})
+		conn, err := client.ConnectFilestoreNetwork(fs.ID, &civogo.ConnectFilestoreNetworkRequest{NetworkID: network.ID, MountIP: mountIP})
 		if err != nil {
 			fail(err)
 		}
@@ -94,6 +100,18 @@ var networkDisconnectCmd = &cobra.Command{
 		if _, err := client.DisconnectFilestoreNetwork(fs.ID, conn.ID); err != nil {
 			fail(err)
 		}
-		printDeleted("connection", conn.ID, conn.NetworkID)
+		printDisconnected(conn)
 	},
+}
+
+func printDisconnected(conn *civogo.FilestoreNetworkConnection) {
+	if common.OutputFormat == common.OutputFormatHuman {
+		fmt.Printf("The connection %s to network %s has been deleted\n", conn.ID, conn.NetworkID)
+		return
+	}
+	ow := utility.NewOutputWriter()
+	ow.StartLine()
+	ow.AppendDataWithLabel("id", conn.ID, "ID")
+	ow.AppendDataWithLabel("network_id", conn.NetworkID, "Network ID")
+	printOne(ow)
 }

@@ -11,9 +11,10 @@ var (
 	waitCreate  bool
 	waitTimeout time.Duration
 
-	connectNetwork, connectMountIP                      string
-	shareLabel, sharePath, shareNFSv3Alias, shareSizeGB string
-	shareProtocols                                      []string
+	connectNetwork, connectMountIP         string
+	shareLabel, sharePath, shareNFSv3Alias string
+	shareSizeGB                            int64
+	shareProtocols                         []string
 )
 
 // FilestoreCmd is the filestore command
@@ -77,13 +78,13 @@ func init() {
 	filestoreCreateCmd.Flags().BoolVarP(&waitCreate, "wait", "w", false, "wait until the filestore is ready")
 	filestoreCreateCmd.Flags().DurationVar(&waitTimeout, "wait-timeout", defaultWait.timeout, "with --wait, give up after this long")
 
-	networkConnectCmd.Flags().StringVarP(&connectNetwork, "network", "t", "", "The network name/ID to expose the filestore on (required)")
+	networkConnectCmd.Flags().StringVarP(&connectNetwork, "network", "t", "", "The ID, or exact name or label, of the network to expose the filestore on (required)")
 	networkConnectCmd.Flags().StringVar(&connectMountIP, "mount-ip", "", "The IP from the network's range that clients mount against (required)")
 	_ = networkConnectCmd.MarkFlagRequired("network")
 	_ = networkConnectCmd.MarkFlagRequired("mount-ip")
 
 	shareCreateCmd.Flags().StringVarP(&sharePath, "path", "p", "", "The export path, such as /data, or / for the filestore root (required)")
-	shareCreateCmd.Flags().StringVarP(&shareSizeGB, "size-gb", "s", "", "The share size in GiB, 1 to 102400 (required)")
+	shareCreateCmd.Flags().Int64VarP(&shareSizeGB, "size-gb", "s", 0, "The share size in GiB, 1 to 102400 (required)")
 	shareCreateCmd.Flags().StringSliceVar(&shareProtocols, "protocols", nil, "The NFS protocols to serve the share over: nfsv3, nfsv4 or nfsv3,nfsv4 (required)")
 	shareCreateCmd.Flags().StringVarP(&shareLabel, "label", "l", "", "A label for the share")
 	shareCreateCmd.Flags().StringVar(&shareNFSv3Alias, "nfsv3-alias", "", "An export path alias for NFSv3 clients, needs the nfsv3 protocol")
@@ -100,7 +101,7 @@ func init() {
 	_ = shareUpdateCmd.MarkFlagRequired("protocols")
 	_ = shareUpdateCmd.RegisterFlagCompletionFunc("protocols", cobra.FixedCompletions([]string{"nfsv3", "nfsv4"}, cobra.ShellCompDirectiveNoFileComp))
 
-	shareResizeCmd.Flags().StringVarP(&shareSizeGB, "size-gb", "s", "", "The new share size in GiB, 1 to 102400 (required)")
+	shareResizeCmd.Flags().Int64VarP(&shareSizeGB, "size-gb", "s", 0, "The new share size in GiB, 1 to 102400 (required)")
 	shareResizeCmd.Flags().BoolVarP(&waitCreate, "wait", "w", false, "wait until the share is ready")
 	shareResizeCmd.Flags().DurationVar(&waitTimeout, "wait-timeout", defaultWait.timeout, "with --wait, give up after this long")
 	_ = shareResizeCmd.MarkFlagRequired("size-gb")

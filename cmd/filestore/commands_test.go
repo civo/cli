@@ -229,7 +229,7 @@ func TestResultJSONIsASingleObject(t *testing.T) {
 	})
 	connectNetwork, connectMountIP = "netlabel", "10.0.0.5"
 	common.OutputFormat, common.PrettySet = common.OutputFormatJSON, false
-	shareSizeGB, shareProtocols, sharePath, shareLabel = "10", []string{"nfsv4"}, "/data", "beta"
+	shareSizeGB, shareProtocols, sharePath, shareLabel = 10, []string{"nfsv4"}, "/data", "beta"
 
 	cases := []struct {
 		name string
@@ -343,7 +343,7 @@ func TestBlankArgumentsFailBeforeAnyRequest(t *testing.T) {
 			func() { networkConnectCmd.Run(networkConnectCmd, []string{"mine"}) }},
 		{"filestore create blank label", func() {},
 			func() { filestoreCreateCmd.Run(filestoreCreateCmd, []string{" "}) }},
-		{"share create blank path", func() { shareSizeGB, shareProtocols, sharePath = "10", []string{"nfsv4"}, " " },
+		{"share create blank path", func() { shareSizeGB, shareProtocols, sharePath = 10, []string{"nfsv4"}, " " },
 			func() { shareCreateCmd.Run(shareCreateCmd, []string{"mine"}) }},
 	}
 	for _, tc := range cases {

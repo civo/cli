@@ -93,16 +93,12 @@ func describeError(err error) string {
 	return err.Error()
 }
 
-// parseSizeGB checks a share size in GiB.
-func parseSizeGB(value string) (int64, error) {
-	n, err := strconv.ParseInt(strings.TrimSpace(value), 10, 64)
-	if err != nil {
-		return 0, fmt.Errorf("invalid size %q, use a whole number of GiB between 1 and %d", value, maxShareSizeGB)
-	}
+// validateSizeGB checks a share size in GiB.
+func validateSizeGB(n int64) error {
 	if n < 1 || n > maxShareSizeGB {
-		return 0, fmt.Errorf("invalid size %d, must be between 1 and %d GiB", n, maxShareSizeGB)
+		return fmt.Errorf("invalid size %d, must be between 1 and %d GiB", n, maxShareSizeGB)
 	}
-	return n, nil
+	return nil
 }
 
 // parseProtocols turns --protocols values such as "nfsv3,NFSv4" into API
@@ -184,8 +180,8 @@ func requireRef(kind, ref string) error {
 	return nil
 }
 
-// findShare resolves a share by ID or label. Labels are not unique, so more
-// than one match is an error rather than a guess.
+// findShare resolves a share by ID, else by label. Labels are not unique, so
+// more than one label match is an error rather than a guess.
 func findShare(client *civogo.Client, filestoreID, ref string) (*civogo.FilestoreShare, error) {
 	if err := requireRef("share", ref); err != nil {
 		return nil, err
@@ -196,8 +192,15 @@ func findShare(client *civogo.Client, filestoreID, ref string) (*civogo.Filestor
 	}
 	var matches []civogo.FilestoreShare
 	for _, s := range list.Items {
-		if s.ID == ref || s.Label == ref {
+		if s.ID == ref {
 			matches = append(matches, s)
+		}
+	}
+	if len(matches) == 0 {
+		for _, s := range list.Items {
+			if s.Label == ref {
+				matches = append(matches, s)
+			}
 		}
 	}
 	switch len(matches) {
@@ -216,7 +219,7 @@ func findShare(client *civogo.Client, filestoreID, ref string) (*civogo.Filestor
 	return nil, fmt.Errorf("more than one share matches %q (%s), use the share ID", ref, strings.Join(ids, ", "))
 }
 
-// updateShare resolves the filestore and share by label or ID and replaces the share's protocols.
+// updateShare resolves the filestore and share by label or ID and sets the protocols the share is served over.
 func updateShare(client *civogo.Client, filestoreRef, shareRef string, protocols []string) (*civogo.Filestore, *civogo.FilestoreShare, error) {
 	fs, err := resolveFilestore(client, filestoreRef)
 	if err != nil {
@@ -300,17 +303,52 @@ func findConnection(client *civogo.Client, filestoreID, ref string) (*civogo.Fil
 	return nil, fmt.Errorf("more than one network connection matches %q (%s), use the connection ID", ref, strings.Join(ids, ", "))
 }
 
-// A substring match would let a short ref disconnect an unrelated network.
+// matchingNetworks returns the networks whose ID, name or label equals ref. A
+// substring match would let a short ref reach an unrelated network.
+func matchingNetworks(networks []civogo.Network, ref string) []civogo.Network {
+	var matches []civogo.Network
+	for _, n := range networks {
+		if n.ID == ref || n.Name == ref || n.Label == ref {
+			matches = append(matches, n)
+		}
+	}
+	return matches
+}
+
+// resolveNetwork finds the one network whose ID, name or label equals ref.
+func resolveNetwork(client *civogo.Client, ref string) (*civogo.Network, error) {
+	if err := requireRef("network", ref); err != nil {
+		return nil, err
+	}
+	networks, err := client.ListNetworks()
+	if err != nil {
+		return nil, fmt.Errorf("list networks: %w", err)
+	}
+	matches := matchingNetworks(networks, ref)
+	switch len(matches) {
+	case 0:
+		return nil, fmt.Errorf("network %q not found, use its exact ID, name or label", ref)
+	case 1:
+		if matches[0].ID == "" {
+			return nil, fmt.Errorf("network %q has no ID in the API response", ref)
+		}
+		return &matches[0], nil
+	}
+	ids := make([]string, len(matches))
+	for i, m := range matches {
+		ids[i] = m.ID
+	}
+	return nil, fmt.Errorf("more than one network matches %q (%s), use the network ID", ref, strings.Join(ids, ", "))
+}
+
 func matchConnectionsByNetworkName(client *civogo.Client, items []civogo.FilestoreNetworkConnection, ref string) ([]civogo.FilestoreNetworkConnection, error) {
 	networks, err := client.ListNetworks()
 	if err != nil {
 		return nil, fmt.Errorf("list networks: %w", err)
 	}
 	named := make(map[string]bool)
-	for _, n := range networks {
-		if n.Name == ref || n.Label == ref {
-			named[n.ID] = true
-		}
+	for _, n := range matchingNetworks(networks, ref) {
+		named[n.ID] = true
 	}
 	var matches []civogo.FilestoreNetworkConnection
 	for _, c := range items {

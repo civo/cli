@@ -82,8 +82,7 @@ It cannot be changed afterwards. The size is in GiB, from 1 to 102400.
 A share can be served over nfsv3, nfsv4 or nfsv3,nfsv4. An NFSv3 alias gives NFSv3 clients a different path.`,
 	Args: cobra.ExactArgs(1),
 	Run: func(cmd *cobra.Command, args []string) {
-		size, err := parseSizeGB(shareSizeGB)
-		if err != nil {
+		if err := validateSizeGB(shareSizeGB); err != nil {
 			fail(err)
 		}
 		protocols, err := parseProtocols(shareProtocols)
@@ -102,7 +101,7 @@ A share can be served over nfsv3, nfsv4 or nfsv3,nfsv4. An NFSv3 alias gives NFS
 			fail(err)
 		}
 		share, err := client.NewFilestoreShare(fs.ID, &civogo.CreateFilestoreShareRequest{
-			Label: shareLabel, Path: sharePath, NFSv3Alias: shareNFSv3Alias, Protocols: protocols, SizeGB: size,
+			Label: shareLabel, Path: sharePath, NFSv3Alias: shareNFSv3Alias, Protocols: protocols, SizeGB: shareSizeGB,
 		})
 		if err != nil {
 			fail(err)
@@ -152,12 +151,11 @@ var shareResizeCmd = &cobra.Command{
 	Long:    "Change the size of a share, given the filestore and the share by label or ID.\nThe size is the new size in GiB, from 1 to 102400.",
 	Args:    cobra.ExactArgs(2),
 	Run: func(cmd *cobra.Command, args []string) {
-		size, err := parseSizeGB(shareSizeGB)
-		if err != nil {
+		if err := validateSizeGB(shareSizeGB); err != nil {
 			fail(err)
 		}
 		client := newClient()
-		fs, share, err := resizeShare(client, args[0], args[1], size)
+		fs, share, err := resizeShare(client, args[0], args[1], shareSizeGB)
 		if err != nil {
 			fail(err)
 		}

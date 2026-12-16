@@ -26,6 +26,8 @@ type fakeAPI struct {
 	pages    map[string]string
 	status   map[string]int
 	bodies   []string
+	// dynamic is keyed "METHOD path" and takes precedence over pages.
+	dynamic map[string]func() string
 }
 
 func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -37,6 +39,10 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	page := r.URL.Query().Get("page")
 	if page == "" {
 		page = "1"
+	}
+	if fn, ok := f.dynamic[r.Method+" "+r.URL.Path]; ok {
+		_, _ = w.Write([]byte(fn()))
+		return
 	}
 	key := r.URL.Path + "?" + page
 	if code, ok := f.status[key]; ok {
@@ -87,16 +93,15 @@ func twoPageShares() *fakeAPI {
 	}}
 }
 
-func TestParseSizeGB(t *testing.T) {
-	for in, want := range map[string]int64{"1": 1, " 10 ": 10, "102400": 102400} {
-		got, err := parseSizeGB(in)
-		if err != nil || got != want {
-			t.Errorf("parseSizeGB(%q) = %d, %v; want %d", in, got, err, want)
+func TestValidateSizeGB(t *testing.T) {
+	for _, ok := range []int64{1, 10, 102400} {
+		if err := validateSizeGB(ok); err != nil {
+			t.Errorf("validateSizeGB(%d) = %v, want nil", ok, err)
 		}
 	}
-	for _, bad := range []string{"", "abc", "0", "-5", "102401", "1.5", "10GiB", "99999999999999999999"} {
-		if got, err := parseSizeGB(bad); err == nil {
-			t.Errorf("parseSizeGB(%q) = %d, want an error", bad, got)
+	for _, bad := range []int64{0, -5, 102401, 99999999999} {
+		if err := validateSizeGB(bad); err == nil {
+			t.Errorf("validateSizeGB(%d) = nil, want an error", bad)
 		}
 	}
 }
