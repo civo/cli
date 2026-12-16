@@ -45,6 +45,8 @@ var networkRemoveCmd = &cobra.Command{
 					utility.Error("sorry we found more than one network with that name in your account")
 					os.Exit(1)
 				}
+				utility.Error("%s", err)
+				os.Exit(1)
 			}
 
 			networkList = append(networkList, utility.Resource{ID: network.ID, Name: network.Label})
@@ -61,6 +63,8 @@ var networkRemoveCmd = &cobra.Command{
 						utility.Error("sorry we found more than one network with that name in your account")
 						os.Exit(1)
 					}
+					utility.Error("%s", err)
+					os.Exit(1)
 				}
 				if err == nil {
 					networkList = append(networkList, utility.Resource{ID: network.ID, Name: network.Label})

@@ -44,6 +44,8 @@ var vpcNetworkRemoveCmd = &cobra.Command{
 					utility.Error("sorry we found more than one VPC network with that name in your account")
 					os.Exit(1)
 				}
+				utility.Error("%s", err)
+				os.Exit(1)
 			}
 			vpcNetworkResourceList = append(vpcNetworkResourceList, utility.Resource{ID: network.ID, Name: network.Label})
 		} else {
@@ -58,6 +60,8 @@ var vpcNetworkRemoveCmd = &cobra.Command{
 						utility.Error("sorry we found more than one VPC network with that name in your account")
 						os.Exit(1)
 					}
+					utility.Error("%s", err)
+					os.Exit(1)
 				}
 				if err == nil {
 					vpcNetworkResourceList = append(vpcNetworkResourceList, utility.Resource{ID: network.ID, Name: network.Label})

@@ -44,6 +44,8 @@ var domainRecordRemoveCmd = &cobra.Command{
 				utility.Error("sorry we found more than one domain with that name in your account")
 				os.Exit(1)
 			}
+			utility.Error("%s", err)
+			os.Exit(1)
 		}
 
 		if len(args) == 2 {
