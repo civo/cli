@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/civo/cli/common"
 
@@ -55,6 +56,11 @@ func TestVersionUpgradeSummary(t *testing.T) {
 	if strings.Contains(got, "pre-upgrade") || !strings.Contains(got, "A backup is taken first") {
 		t.Errorf("expected no guessed backup name, got %q", got)
 	}
+	at := time.Date(2026, 12, 6, 2, 0, 0, 0, time.UTC)
+	got = versionUpgradeSummary("app", &civogo.UpgradeDatabaseVersionResponse{FromVersion: "17", ToVersion: "18", ScheduledAt: &at})
+	if !strings.Contains(got, "starts at") || !strings.Contains(got, "2026-12-06T02:00:00Z") || !strings.Contains(got, "civo db upgrade app --cancel") {
+		t.Errorf("expected a scheduled message, got %q", got)
+	}
 	got = versionUpgradeSummary("app", &civogo.UpgradeDatabaseVersionResponse{FromVersion: "17", ToVersion: "18"})
 	if !strings.Contains(got, "did not start") {
 		t.Errorf("expected a not-started message, got %q", got)
@@ -62,15 +68,23 @@ func TestVersionUpgradeSummary(t *testing.T) {
 }
 
 func TestMajorVersionUpgradeWarning(t *testing.T) {
-	got := majorVersionUpgradeWarning("17", "18")
+	got := majorVersionUpgradeWarning("17", "18", nil)
 	for _, want := range []string{"PostgreSQL 17 to 18", "a backup is taken first and kept", "stops for a few minutes", "replicas re-sync", "first backup on PostgreSQL 18", "no downgrade"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("warning misses %q:\n%s", want, got)
 		}
 	}
+	at := time.Date(2026, 12, 6, 2, 0, 0, 0, time.UTC)
+	got = majorVersionUpgradeWarning("17", "18", &at)
+	for _, want := range []string{"at 2026-12-06T02:00:00Z", "nothing changes until then", "can be cancelled", "no downgrade"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("scheduled warning misses %q:\n%s", want, got)
+		}
+	}
 }
 
 func TestFormatVersionUpgrade(t *testing.T) {
+	scheduled := time.Date(2026, 12, 6, 2, 0, 0, 0, time.UTC)
 	cases := []struct {
 		in   *civogo.DatabaseVersionUpgrade
 		want string
@@ -78,6 +92,7 @@ func TestFormatVersionUpgrade(t *testing.T) {
 		{nil, ""},
 		{&civogo.DatabaseVersionUpgrade{}, ""},
 		{&civogo.DatabaseVersionUpgrade{Phase: "Upgrading", FromVersion: "16", TargetVersion: "17", BackupName: "pre-upgrade-pg17"}, "Upgrading (PostgreSQL 16 to 17, backup pre-upgrade-pg17)"},
+		{&civogo.DatabaseVersionUpgrade{Phase: "Scheduled", FromVersion: "17", TargetVersion: "18", ScheduledAt: &scheduled}, "Scheduled for 2026-12-06T02:00:00Z (PostgreSQL 17 to 18)"},
 		{&civogo.DatabaseVersionUpgrade{Phase: "Failed", FromVersion: "16", TargetVersion: "17", Message: "pg_upgrade --check failed"}, "Failed (PostgreSQL 16 to 17): pg_upgrade --check failed"},
 	}
 	for _, c := range cases {
@@ -104,7 +119,11 @@ func upgradeVersionServer(t *testing.T, checks []civogo.DatabaseVersionUpgradeCh
 		}
 		requests = append(requests, req)
 		resp := map[string]any{"fromVersion": "17", "toVersion": "18", "checks": checks}
-		if !req.ValidateOnly {
+		switch {
+		case req.ValidateOnly:
+		case req.ScheduledAt != nil:
+			resp["scheduledAt"] = req.ScheduledAt
+		default:
 			resp["started"] = true
 			resp["backupName"] = "pre-upgrade-pg18"
 		}
@@ -126,11 +145,13 @@ func TestMajorVersionUpgrade(t *testing.T) {
 	passed := []civogo.DatabaseVersionUpgradeCheck{{Name: "database_ready", Passed: true}}
 	failed := []civogo.DatabaseVersionUpgradeCheck{{Name: "database_ready", Passed: true}, {Name: "extensions_available", Passed: false}}
 	db := &civogo.Database{ID: "db-1", Name: "app"}
+	at := time.Date(2026, 12, 6, 2, 0, 0, 0, time.UTC)
 
 	cases := []struct {
 		name         string
 		checks       []civogo.DatabaseVersionUpgradeCheck
 		dryRun       bool
+		at           *time.Time
 		confirm      bool
 		wantErr      error
 		wantRequests int
@@ -141,16 +162,18 @@ func TestMajorVersionUpgrade(t *testing.T) {
 		{name: "a dry run never sends the upgrade", checks: passed, dryRun: true, confirm: true, wantRequests: 1},
 		{name: "declining never sends the upgrade", checks: passed, confirm: false, wantRequests: 1, wantAsked: true},
 		{name: "confirming sends the upgrade", checks: passed, confirm: true, wantRequests: 2, wantAsked: true},
+		{name: "confirming a time schedules the upgrade", checks: passed, at: &at, confirm: true, wantRequests: 2, wantAsked: true},
+		{name: "declining a time never schedules the upgrade", checks: passed, at: &at, confirm: false, wantRequests: 1, wantAsked: true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			client, requests := upgradeVersionServer(t, c.checks)
 			asked := false
-			confirm := func(*civogo.Database, *civogo.UpgradeDatabaseVersionResponse) bool {
+			confirm := func(*civogo.Database, *civogo.UpgradeDatabaseVersionResponse, *time.Time) bool {
 				asked = true
 				return c.confirm
 			}
-			err := majorVersionUpgrade(client, db, " 18.2 ", c.dryRun, confirm)
+			err := majorVersionUpgrade(client, db, " 18.2 ", c.at, c.dryRun, confirm)
 			if !errors.Is(err, c.wantErr) {
 				t.Fatalf("expected error %v, got %v", c.wantErr, err)
 			}
@@ -160,14 +183,48 @@ func TestMajorVersionUpgrade(t *testing.T) {
 			if asked != c.wantAsked {
 				t.Errorf("expected asked=%t, got %t", c.wantAsked, asked)
 			}
-			if first := (*requests)[0]; !first.ValidateOnly || first.TargetVersion != "18.2" {
+			if first := (*requests)[0]; !first.ValidateOnly || first.TargetVersion != "18.2" || first.ScheduledAt != nil {
 				t.Errorf("expected a validate-only check of the flag first, got %+v", first)
 			}
 			if c.wantRequests == 2 {
 				if real := (*requests)[1]; real.ValidateOnly || real.TargetVersion != "18" {
 					t.Errorf("expected the real request for the major the API planned, got %+v", real)
 				}
+				if got := (*requests)[1].ScheduledAt; (got == nil) != (c.at == nil) || (got != nil && !got.Equal(*c.at)) {
+					t.Errorf("expected the real request to carry the time %v, got %v", c.at, got)
+				}
 			}
 		})
+	}
+}
+
+func TestCancelledVersionUpgradeFields(t *testing.T) {
+	db := &civogo.Database{ID: "db-1", Name: "app", Status: "Ready", SoftwareVersion: "17"}
+
+	updated := &civogo.Database{
+		ID: "db-1", Name: "app", Status: "Ready", SoftwareVersion: "17",
+		VersionUpgrade: &civogo.DatabaseVersionUpgrade{Phase: "Cancelled", FromVersion: "17", TargetVersion: "18"},
+	}
+	got := cancelledVersionUpgradeFields(db, updated)
+	want := map[string]string{
+		"id": "db-1", "name": "app", "status": "Ready", "software_version": "17",
+		"version_upgrade": "Cancelled (PostgreSQL 17 to 18)",
+	}
+	for k, v := range want {
+		if got[k] != v {
+			t.Errorf("%s = %q, want %q", k, got[k], v)
+		}
+	}
+
+	// The API dropped the upgrade from the database: the field is empty.
+	if got := cancelledVersionUpgradeFields(db, &civogo.Database{ID: "db-1", Name: "app", Status: "Ready"}); got["version_upgrade"] != "" {
+		t.Errorf("version_upgrade = %q, want empty", got["version_upgrade"])
+	}
+
+	// No database in the response: fall back to the one that was cancelled.
+	for _, empty := range []*civogo.Database{nil, {}} {
+		if got := cancelledVersionUpgradeFields(db, empty); got["id"] != "db-1" || got["name"] != "app" {
+			t.Errorf("fallback gave %+v", got)
+		}
 	}
 }

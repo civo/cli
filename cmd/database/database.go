@@ -101,8 +101,12 @@ func init() {
 	dbForkCmd.Flags().BoolVarP(&forkWait, "wait", "w", false, "a simple flag (e.g. --wait) that will cause the CLI to spin and wait for the new database to be Ready")
 	_ = dbForkCmd.MarkFlagRequired("name")
 
-	dbUpgradeCmd.Flags().StringVarP(&upgradeTargetVersion, "version", "v", "", "engine release to upgrade to (defaults to the one civo db show reports as Upgrade Available)")
-	dbUpgradeCmd.Flags().BoolVar(&upgradeDryRun, "dry-run", false, "only show what would be upgraded: the databases that restart, or the major upgrade's pre-flight checks (exits non-zero when a check fails)")
+	dbUpgradeCmd.Flags().BoolVar(&upgradeDryRun, "dry-run", false, "only run the upgrade's pre-flight checks (exits non-zero when a check fails)")
 	dbUpgradeCmd.Flags().StringVar(&upgradePostgresVersion, "postgres-version", "", "upgrade the database in place to this PostgreSQL major version, e.g. 18")
-	dbUpgradeCmd.MarkFlagsMutuallyExclusive("version", "postgres-version")
+	dbUpgradeCmd.Flags().StringVar(&upgradeAt, "at", "", "start the upgrade at this time instead of now, RFC 3339 such as 2026-12-06T02:00:00Z")
+	dbUpgradeCmd.Flags().BoolVar(&upgradeCancel, "cancel", false, "cancel the scheduled upgrade")
+	dbUpgradeCmd.MarkFlagsMutuallyExclusive("cancel", "postgres-version")
+	dbUpgradeCmd.MarkFlagsMutuallyExclusive("cancel", "at")
+	dbUpgradeCmd.MarkFlagsMutuallyExclusive("cancel", "dry-run")
+	dbUpgradeCmd.MarkFlagsMutuallyExclusive("dry-run", "at")
 }

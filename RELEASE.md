@@ -29,10 +29,10 @@ make test
 
 ### 2. Create and Push a Git Tag
 
-Create a tag following semantic versioning (`v{MAJOR}.{MINOR}.{PATCH}`):
+Create an annotated tag following semantic versioning (`v{MAJOR}.{MINOR}.{PATCH}`). An annotated tag also works when your git config has `tag.gpgSign` set:
 
 ```bash
-git tag v1.2.3
+git tag -a v1.2.3 -m "v1.2.3"
 git push origin v1.2.3
 ```
 
@@ -46,7 +46,7 @@ Once the tag is pushed:
    - Build binaries for all supported platforms
    - Create Docker images and push to Docker Hub
    - Generate Linux packages (DEB/RPM)
-   - Create a Homebrew formula PR
+   - Commit the updated Homebrew formula to [civo/homebrew-tools](https://github.com/civo/homebrew-tools)
    - Create a draft GitHub release
 
 ### 4. Publish the Release
@@ -57,13 +57,11 @@ Once the tag is pushed:
 4. Edit release notes if needed
 5. Click "Publish release"
 
-### 5. Merge the Homebrew PR
+Publish soon after the workflow finishes: the Homebrew formula is already on `master` and points at the release assets, which are not downloadable while the release is a draft.
 
-After the release is published:
+### 5. Check the Homebrew Formula
 
-1. Go to the [civo/homebrew-tools](https://github.com/civo/homebrew-tools) repository
-2. Find the PR created by civobot (branch: `civo-{VERSION}`)
-3. Review and merge the PR
+civobot commits `Brew formula update for civo version v{VERSION}` directly to `master` in [civo/homebrew-tools](https://github.com/civo/homebrew-tools). Check that `Formula/civo.rb` has the new version.
 
 ## What Gets Released
 
@@ -96,7 +94,7 @@ The image is based on Alpine Linux and includes `kubectl` pre-installed.
 
 ### Homebrew
 
-A PR is automatically created to update the Homebrew formula in the [civo/homebrew-tools](https://github.com/civo/homebrew-tools) tap.
+The Homebrew formula in the [civo/homebrew-tools](https://github.com/civo/homebrew-tools) tap is updated by a direct commit to `master`.
 
 ### Checksums
 
@@ -135,10 +133,10 @@ If you need to re-release the same version:
 ```bash
 git tag -d v1.2.3                    # Delete local tag
 git push origin :refs/tags/v1.2.3    # Delete remote tag
-git tag v1.2.3                       # Recreate tag
+git tag -a v1.2.3 -m "v1.2.3"        # Recreate tag
 git push origin v1.2.3               # Push new tag
 ```
 
-### Homebrew PR Not Created
+### Homebrew Formula Not Updated
 
 Verify the `GORELEASER_GITHUB_TOKEN` has write access to the `civo/homebrew-tools` repository.

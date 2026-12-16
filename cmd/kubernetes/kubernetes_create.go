@@ -264,7 +264,13 @@ var kubernetesCreateCmd = &cobra.Command{
 				os.Exit(1)
 			}
 
-			err = utility.ObtainKubeConfig(localPathConfig, kube.KubeConfig, mergeConfigKubernetes, switchConfigKubernetes, kube.Name)
+			kubeconfigWritePath, homeErr := utility.KubeConfigWritePath(localPathConfig)
+			if homeErr != nil {
+				utility.Error("%s", homeErr)
+				os.Exit(1)
+			}
+
+			err = utility.ObtainKubeConfig(kubeconfigWritePath, kube.KubeConfig, mergeConfigKubernetes, switchConfigKubernetes, kube.Name)
 			if err != nil {
 				utility.Error("Saving the cluster config failed with %s", err)
 				os.Exit(1)

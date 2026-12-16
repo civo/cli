@@ -53,6 +53,8 @@ var kubernetesRemoveCmd = &cobra.Command{
 					utility.Error("sorry we found more than one Kubernetes cluster with that name in your account")
 					os.Exit(1)
 				}
+				utility.Error("%s", err)
+				os.Exit(1)
 			}
 			kubernetesList = append(kubernetesList, utility.Resource{ID: kubernetesCluster.ID, Name: kubernetesCluster.Name})
 		} else {
