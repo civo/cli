@@ -1696,7 +1696,7 @@ civo filestore show my-files
 
 #### Connecting a filestore to a network
 
-A filestore is reachable for mounting only on the networks it is connected to. `--mount-ip` is required. It is the IP from the network's range that clients mount against. `civo filestore network connect` exits 0 once the connection is created. Its status is shown by `civo filestore network ls FILESTORE`; the exit code does not show that the connection is ready.
+A filestore is reachable for mounting only on the networks it is connected to. `--network` takes the network ID, or its exact name or label (a part of a name does not match). `--mount-ip` is required. It is the IP from the network's range that clients mount against. `civo filestore network connect` exits 0 once the connection is created. Its status is shown by `civo filestore network ls FILESTORE`; the exit code does not show that the connection is ready.
 
 ```sh
 civo filestore network connect my-files --network my-network --mount-ip 10.0.0.50
@@ -1719,7 +1719,7 @@ civo filestore share resize my-files data --size-gb 200 --wait
 civo filestore share rm my-files data
 ```
 
-`share update` replaces the protocols the share is served over with the ones you give (`nfsv3`, `nfsv4` or `nfsv3,nfsv4`). `share resize` sets the new size in GiB (1 to 102400).
+`share update` sets the protocols the share is served over (`nfsv3`, `nfsv4` or `nfsv3,nfsv4`). The API currently only allows adding a protocol; removing one is refused because clients may be mounted over it. `share resize` sets the new size in GiB (1 to 102400).
 
 #### Deleting filestores
 

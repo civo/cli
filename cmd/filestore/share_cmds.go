@@ -122,7 +122,8 @@ var shareUpdateCmd = &cobra.Command{
 	Example: "civo filestore share update FILESTORE_LABEL SHARE_LABEL_OR_ID --protocols nfsv3,nfsv4",
 	Short:   "Change the protocols of a share",
 	Long: `Change the NFS protocols a share is served over, given the filestore and the share by label or ID.
-The protocols you give replace the current ones: nfsv3, nfsv4 or nfsv3,nfsv4.`,
+Give the protocols the share should be served over: nfsv3, nfsv4 or nfsv3,nfsv4.
+The API currently only allows adding a protocol; removing one is refused because clients may be mounted over it.`,
 	Args: cobra.ExactArgs(2),
 	Run: func(cmd *cobra.Command, args []string) {
 		protocols, err := parseProtocols(shareProtocols)
