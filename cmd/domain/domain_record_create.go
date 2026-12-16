@@ -42,31 +42,10 @@ var domainRecordCreateCmd = &cobra.Command{
 			Priority: recordPriority,
 		}
 
-		// Sanitace the record type
-		recordType = strings.ReplaceAll(recordType, " ", "")
-
-		if recordType == "A" || recordType == "a" || recordType == "alias" {
-			newRecordConfig.Type = civogo.DNSRecordTypeA
-		}
-
-		if recordType == "CNAME" || recordType == "cname" || recordType == "canonical" {
-			newRecordConfig.Type = civogo.DNSRecordTypeCName
-		}
-
-		if recordType == "MX" || recordType == "mx" || recordType == "mail" {
-			newRecordConfig.Type = civogo.DNSRecordTypeMX
-		}
-
-		if recordType == "TXT" || recordType == "txt" || recordType == "text" {
-			newRecordConfig.Type = civogo.DNSRecordTypeTXT
-		}
-
-		if recordType == "SRV" || recordType == "srv" || recordType == "service" {
-			newRecordConfig.Type = civogo.DNSRecordTypeSRV
-		}
-
-		if recordType == "NS" || recordType == "ns" || recordType == "nameserver" {
-			newRecordConfig.Type = civogo.DNSRecordTypeNS
+		newRecordConfig.Type, err = parseRecordType(recordType)
+		if err != nil {
+			utility.Error("%s", err)
+			os.Exit(1)
 		}
 
 		record, err := client.CreateDNSRecord(domain.ID, newRecordConfig)
