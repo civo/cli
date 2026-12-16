@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -17,12 +18,23 @@ import (
 // (0, 1 for fail(), 2 for a cobra usage error).
 func executeCLI(t *testing.T, api *fakeAPI, args ...string) (stdout string, code int) {
 	t.Helper()
+	return executeCLIAs(t, common.OutputFormatHuman, api, args...)
+}
+
+func executeCLIAs(t *testing.T, format string, api *fakeAPI, args ...string) (stdout string, code int) {
+	t.Helper()
+	oldFormat, oldPretty := common.OutputFormat, common.PrettySet
+	common.OutputFormat = format
+	if format == common.OutputFormatJSON {
+		common.PrettySet = false
+	}
 	oldExit := exit
 	exit = func(c int) { panic(exited(c)) }
 	oldNetwork, oldMountIP, oldSize, oldProtocols := connectNetwork, connectMountIP, shareSizeGB, shareProtocols
 	oldPath, oldLabel, oldAlias, oldWait, oldTimeout := sharePath, shareLabel, shareNFSv3Alias, waitCreate, waitTimeout
 	t.Cleanup(func() {
 		exit = oldExit
+		common.OutputFormat, common.PrettySet = oldFormat, oldPretty
 		connectNetwork, connectMountIP, shareSizeGB, shareProtocols = oldNetwork, oldMountIP, oldSize, oldProtocols
 		sharePath, shareLabel, shareNFSv3Alias, waitCreate, waitTimeout = oldPath, oldLabel, oldAlias, oldWait, oldTimeout
 		resetTree(FilestoreCmd)
@@ -48,19 +60,22 @@ func executeCLI(t *testing.T, api *fakeAPI, args ...string) (stdout string, code
 	return stdout, code
 }
 
+// resetTree returns every flag of c and its subcommands to its default. The
+// flag type is pflag's, an indirect dependency, so VisitAll is driven by reflection.
 func resetTree(c *cobra.Command) {
-	for _, name := range []string{"network", "mount-ip", "path", "size-gb", "protocols", "label", "nfsv3-alias", "wait", "wait-timeout"} {
-		f := c.Flags().Lookup(name)
-		if f == nil {
-			continue
-		}
-		if s, ok := f.Value.(interface{ Replace([]string) error }); ok {
+	visit := reflect.ValueOf(c.Flags()).MethodByName("VisitAll")
+	cb := reflect.MakeFunc(visit.Type().In(0), func(args []reflect.Value) []reflect.Value {
+		flag := args[0].Elem()
+		value := flag.FieldByName("Value").Interface()
+		if s, ok := value.(interface{ Replace([]string) error }); ok {
 			_ = s.Replace(nil)
-		} else {
-			_ = f.Value.Set(f.DefValue)
+		} else if v, ok := value.(interface{ Set(string) error }); ok {
+			_ = v.Set(flag.FieldByName("DefValue").String())
 		}
-		f.Changed = false
-	}
+		flag.FieldByName("Changed").SetBool(false)
+		return nil
+	})
+	visit.Call([]reflect.Value{cb})
 	for _, sub := range c.Commands() {
 		resetTree(sub)
 	}
@@ -85,6 +100,8 @@ func connectAPI(networks string) *fakeAPI {
 	return api
 }
 
+const namedNetworks = `[{"id":"net-n","label":"label-n","name":"name-n"},{"id":"net-o","label":"other","name":"other"}]`
+
 const prodNetworks = `[{"id":"net-prod","label":"prod","name":"prod"},{"id":"net-db","label":"production-db","name":"production-db"}]`
 
 func TestNetworkConnectResolvesExactNetworkOnly(t *testing.T) {
@@ -96,7 +113,12 @@ func TestNetworkConnectResolvesExactNetworkOnly(t *testing.T) {
 		wantErr  bool
 	}{
 		{"prefix of another network is refused", prodNetworks, "production", "", true},
-		{"substring is refused", prodNetworks, "rod", "", true},
+		{"substring of one network is refused", prodNetworks, "ion-db", "", true},
+		{"padded ref is trimmed", prodNetworks, "  prod ", `{"network_id":"net-prod","mount_ip":"10.0.0.50"}`, false},
+		{"exact name when name differs from label", namedNetworks, "name-n", `{"network_id":"net-n","mount_ip":"10.0.0.50"}`, false},
+		{"exact label when name differs from label", namedNetworks, "label-n", `{"network_id":"net-n","mount_ip":"10.0.0.50"}`, false},
+		{"ID beats another network's label", `[{"id":"net-a","label":"net-b","name":"x"},{"id":"net-b","label":"bee","name":"bee"}]`, "net-b", `{"network_id":"net-b","mount_ip":"10.0.0.50"}`, false},
+		{"two networks sharing a name are refused", `[{"id":"net-1","label":"a","name":"twin"},{"id":"net-2","label":"b","name":"twin"}]`, "twin", "", true},
 		{"exact name connects that network, not the longer one", prodNetworks, "prod", `{"network_id":"net-prod","mount_ip":"10.0.0.50"}`, false},
 		{"exact label", prodNetworks, "production-db", `{"network_id":"net-db","mount_ip":"10.0.0.50"}`, false},
 		{"exact ID", prodNetworks, "net-db", `{"network_id":"net-db","mount_ip":"10.0.0.50"}`, false},
@@ -106,7 +128,6 @@ func TestNetworkConnectResolvesExactNetworkOnly(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			api := connectAPI(tc.networks)
-			api.pages["/v2/filestores/fs-1/networks?1"] = connJSON("c-new", "net-x")
 			_, code := executeCLI(t, api, "network", "connect", "mine", "--network", tc.ref, "--mount-ip", "10.0.0.50")
 			posts := requestsMatching(api, http.MethodPost, "/v2/filestores/fs-1/networks")
 			if tc.wantErr {
@@ -148,20 +169,31 @@ func TestNetworkConnectRejectsInvalidMountIPBeforeAnyRequest(t *testing.T) {
 	}
 }
 
-func TestNetworkDisconnectOutput(t *testing.T) {
-	oldFormat, oldPretty := common.OutputFormat, common.PrettySet
-	t.Cleanup(func() { common.OutputFormat, common.PrettySet = oldFormat, oldPretty })
+func TestNetworkConnectSendsTrimmedMountIP(t *testing.T) {
+	for _, tc := range []struct{ name, ip, want string }{
+		{"padded IPv4", "  10.0.0.50 ", "10.0.0.50"},
+		{"IPv6", "fd00::50", "fd00::50"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			api := connectAPI(prodNetworks)
+			_, code := executeCLI(t, api, "network", "connect", "mine", "--network", "prod", "--mount-ip", tc.ip)
+			_, body := lastWrite(t, api)
+			if want := `{"network_id":"net-prod","mount_ip":"` + tc.want + `"}`; code != 0 || body != want {
+				t.Errorf("exit %d, body %s, want %s", code, body, want)
+			}
+		})
+	}
+}
 
+func TestNetworkDisconnectOutput(t *testing.T) {
 	t.Run("human", func(t *testing.T) {
-		common.OutputFormat = common.OutputFormatHuman
 		stdout, code := executeCLI(t, commandAPI(), "network", "disconnect", "mine", "c-1")
 		if code != 0 || !strings.Contains(stdout, "The connection c-1 to network net-a has been deleted\n") {
 			t.Errorf("exit %d, stdout %q", code, stdout)
 		}
 	})
 	t.Run("json", func(t *testing.T) {
-		common.OutputFormat, common.PrettySet = common.OutputFormatJSON, false
-		stdout, code := executeCLI(t, commandAPI(), "network", "disconnect", "mine", "c-1")
+		stdout, code := executeCLIAs(t, common.OutputFormatJSON, commandAPI(), "network", "disconnect", "mine", "c-1")
 		var obj map[string]string
 		if err := json.Unmarshal([]byte(stdout), &obj); err != nil || code != 0 {
 			t.Fatalf("exit %d, stdout %q, err %v", code, stdout, err)
@@ -170,6 +202,26 @@ func TestNetworkDisconnectOutput(t *testing.T) {
 			t.Errorf("got %v, want id c-1 and network_id net-a only", obj)
 		}
 	})
+}
+
+func TestShareRemoveJSONKeys(t *testing.T) {
+	for _, tc := range []struct{ name, ref, key, value string }{
+		{"labelled share", "beta", "share", "beta"},
+		{"unlabelled share is named by its path", "sh-5", "path", "/data"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			api := commandAPI()
+			api.pages["/v2/filestores/fs-1/shares/sh-5?1"] = okResult
+			stdout, code := executeCLIAs(t, common.OutputFormatJSON, api, "share", "rm", "mine", tc.ref)
+			var obj map[string]string
+			if err := json.Unmarshal([]byte(stdout), &obj); err != nil || code != 0 {
+				t.Fatalf("exit %d, stdout %q, err %v", code, stdout, err)
+			}
+			if len(obj) != 2 || obj[tc.key] != tc.value || obj["id"] == "" {
+				t.Errorf("got %v, want id and %s=%s only", obj, tc.key, tc.value)
+			}
+		})
+	}
 }
 
 func TestFindShareIDBeatsLabel(t *testing.T) {
@@ -251,6 +303,8 @@ func fakeClock(t *testing.T) *time.Time {
 	return &now
 }
 
+const wantTimeoutPolls = 5
+
 func TestShareWaitThroughRegisteredCommands(t *testing.T) {
 	cmds := map[string]struct {
 		args   []string
@@ -279,8 +333,8 @@ func TestShareWaitThroughRegisteredCommands(t *testing.T) {
 			if code != 1 {
 				t.Errorf("exit %d, want 1", code)
 			}
-			if polls.Load() < 2 || now.Sub(start) < 10*time.Second {
-				t.Errorf("gave up after %d polls and %s, want it to poll until the 10s timeout", polls.Load(), now.Sub(start))
+			if elapsed := now.Sub(start); polls.Load() != wantTimeoutPolls || elapsed < 10*time.Second || elapsed > 10*time.Second+defaultWait.interval {
+				t.Errorf("gave up after %d polls and %s, want %d polls ending within one interval of the 10s timeout", polls.Load(), elapsed, wantTimeoutPolls)
 			}
 		})
 		t.Run(name+" fails when the share becomes failed", func(t *testing.T) {
