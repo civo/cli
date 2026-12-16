@@ -19,7 +19,10 @@ func GetStringMap(s string) map[string]string {
 
 	m := make(map[string]string)
 	for _, e := range entries {
-		tokens := strings.Split(e, ":")
+		tokens := strings.SplitN(e, ":", 2)
+		if len(tokens) != 2 {
+			continue
+		}
 		k := strings.TrimSpace(tokens[0])
 		v := strings.TrimSpace(tokens[1])
 		m[k] = v
