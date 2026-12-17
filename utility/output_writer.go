@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -124,9 +123,11 @@ func (ow *OutputWriter) WriteSingleObjectJSON(pretty bool) {
 
 	data := map[string]string{}
 
-	for i, k := range ow.Keys {
-		if ow.Values[0][i] != "" {
-			data[k] = ow.Values[0][i]
+	if len(ow.Values) > 0 {
+		for i, k := range ow.Keys {
+			if i < len(ow.Values[0]) && ow.Values[0][i] != "" {
+				data[k] = ow.Values[0][i]
+			}
 		}
 	}
 
@@ -154,7 +155,7 @@ func (ow *OutputWriter) WriteMultipleObjectsJSON(pretty bool) {
 	for i, row := range ow.Values {
 		dataRow := map[string]string{}
 		for col, k := range ow.Keys {
-			if row[col] != "" {
+			if col < len(row) && row[col] != "" {
 				dataRow[k] = row[col]
 			}
 		}
@@ -189,8 +190,15 @@ func (ow *OutputWriter) WriteKeyValues() {
 		}
 	}
 
+	if len(ow.Values) == 0 {
+		return
+	}
+
 	for i := range ow.Keys {
-		value := ow.Values[0][i]
+		value := ""
+		if i < len(ow.Values[0]) {
+			value = ow.Values[0][i]
+		}
 		label := ow.Labels[i]
 		fmt.Printf("%"+strconv.Itoa(longestLabelLength)+"s : %s\n", label, value)
 	}
@@ -216,55 +224,34 @@ func (ow *OutputWriter) WriteTable() {
 	table.Render()
 }
 
-// Replace the nth occurrence of old in s by new.
-func replaceNth(s, old, new string, n int) string {
-	i := 0
-	for m := 1; m <= n; m++ {
-		x := strings.Index(s[i:], old)
-		if x < 0 {
-			break
-		}
-		i += x
-		if m == n {
-			return s[:i] + new + s[i+len(old):]
-		}
-		i += len(old)
-	}
-	return s
-}
-
 // WriteCustomOutput prints one or multiple objects using custom formatting
 func (ow *OutputWriter) WriteCustomOutput(fields string) {
 	ow.finishExistingLine()
-	defaultKeys := make([]string, len(ow.Keys))
-	copy(defaultKeys, ow.Keys)
-	sort.Sort(byLen(ow.Keys))
+	sortedKeys := make([]string, len(ow.Keys))
+	copy(sortedKeys, ow.Keys)
+	sort.Sort(byLen(sortedKeys))
 
 	// Transcribe Data
-	customMap := make(map[string][]string)
-	for i, key := range defaultKeys {
+	customMap := make(map[string][]string, len(ow.Keys))
+	for i, key := range ow.Keys {
 		for _, row := range ow.Values {
-			customMap[key] = append(customMap[key], row[i])
+			val := ""
+			if i < len(row) {
+				val = row[i]
+			}
+			customMap[key] = append(customMap[key], val)
 		}
 	}
 
-	for i := range ow.Values {
-		output := fields
-		for key, name := range ow.Keys {
-			var re = regexp.MustCompile(name)
-			if len(re.FindStringIndex(output)) > 0 {
-				output = replaceNth(output, name, fmt.Sprintf("$%v$", key), 1)
-			}
-		}
+	template := strings.ReplaceAll(fields, "\\t", "\t")
+	template = strings.ReplaceAll(template, "\\n", "\n")
 
-		for index, name := range ow.Keys {
-			if strings.Contains(output, fmt.Sprintf("$%v$", index)) {
-				output = strings.Replace(output, fmt.Sprintf("$%v$", index), customMap[name][i], 1)
-			}
+	for i := range ow.Values {
+		pairs := make([]string, 0, len(sortedKeys)*2)
+		for _, name := range sortedKeys {
+			pairs = append(pairs, name, customMap[name][i])
 		}
-		output = strings.ReplaceAll(output, "\\t", "\t")
-		output = strings.ReplaceAll(output, "\\n", "\n")
-		fmt.Println(output)
+		fmt.Println(strings.NewReplacer(pairs...).Replace(template))
 	}
 }
 
