@@ -106,7 +106,17 @@ func init() {
 	kubernetesRecycleCmd.Flags().StringVarP(&kubernetesNode, "node", "n", "", "the node that needs to be recycled.")
 	_ = kubernetesRecycleCmd.MarkFlagRequired("node")
 
-	kubernetesRemoveCmd.Flags().BoolVarP(&deleteKubeconfigContext, "delete-kubeconfig-context", "d", false, "delete the kubeconfig context for the cluster")
+	// Dependent-resource cleanup on delete (#406): matching kubeconfig entries
+	// are removed by default; volumes are kept unless --delete-volumes.
+	// Cluster-created firewalls (name equals the cluster, or
+	// "Kubernetes cluster: <name>") are removed only after a wait
+	// (--wait or --delete-volumes); the default path reports leftovers.
+	kubernetesRemoveCmd.Flags().BoolVar(&deleteVolumes, "delete-volumes", false, "also delete volumes that belonged to the cluster (implies --wait)")
+	kubernetesRemoveCmd.Flags().BoolVar(&waitForDelete, "wait", false, "wait for the cluster(s) to finish deleting; then remove cluster-created firewalls when eligible")
+	kubernetesRemoveCmd.Flags().BoolVar(&keepFirewalls, "keep-firewalls", false, "never delete the cluster firewall (including a same-named --existing-firewall)")
+	kubernetesRemoveCmd.Flags().BoolVar(&keepKubeconfig, "keep-kubeconfig", false, "do not remove the kubeconfig context/cluster/user for the cluster")
+	kubernetesRemoveCmd.Flags().BoolVarP(&deleteKubeconfigContext, "delete-kubeconfig-context", "d", false, "delete the kubeconfig context for the cluster (default behaviour; prefer omitting --keep-kubeconfig)")
+	_ = kubernetesRemoveCmd.Flags().MarkDeprecated("delete-kubeconfig-context", "kubeconfig context is removed by default; use --keep-kubeconfig to retain it")
 
 	// Kubernetes Applications
 	KubernetesCmd.AddCommand(kubernetesApplicationsCmd)
