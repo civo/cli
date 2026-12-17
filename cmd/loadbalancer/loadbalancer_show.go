@@ -80,7 +80,7 @@ If you wish to use a custom format, the available fields are:
 		case "json":
 			ow.ToJSON(lb, common.PrettySet)
 		case "custom":
-			ow.WriteCustomOutput(common.OutputFields)
+			ow.RequireValidCustomFields().WriteCustomOutput(common.OutputFields)
 		default:
 			ow.WriteTable()
 		}

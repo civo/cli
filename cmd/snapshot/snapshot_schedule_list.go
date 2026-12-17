@@ -56,7 +56,7 @@ var snapshotScheduleListCmd = &cobra.Command{
 		case "json":
 			ow.WriteMultipleObjectsJSON(common.PrettySet)
 		case "custom":
-			ow.WriteCustomOutput(common.OutputFields)
+			ow.RequireValidCustomFields().WriteCustomOutput(common.OutputFields)
 		default:
 			if len(schedules) > 0 {
 				ow.WriteTable()

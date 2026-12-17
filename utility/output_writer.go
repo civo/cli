@@ -11,6 +11,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/civo/cli/common"
 	"github.com/civo/cli/config"
@@ -48,6 +50,13 @@ type OutputWriter struct {
 	Labels     []string
 	Values     [][]string
 	TempValues []string
+	// customFieldsInvalid is set when WriteCustomOutput rejects --fields.
+	customFieldsInvalid bool
+	// hardCustomFieldsExit makes WriteCustomOutput call os.Exit(1) on a bad
+	// --fields value. Soft by default so mutation commands that print after a
+	// successful API write do not exit non-zero (retries would duplicate work).
+	// FinishAndPrintOutput and read-only show/list callers enable the hard exit.
+	hardCustomFieldsExit bool
 }
 
 // NewOutputWriter builds a new OutputWriter
@@ -233,11 +242,114 @@ func replaceNth(s, old, new string, n int) string {
 	return s
 }
 
+// matchesKnownNameAt reports whether name is a whole token at offset i in s.
+// Letter/digit neighbours block a match so "id" does not match inside "idd".
+// Underscore is treated as a separator so templates like "id_name" still
+// count as containing the keys id and name (same as master's substring replace).
+func matchesKnownNameAt(s string, i int, name string) bool {
+	if name == "" || i < 0 || i+len(name) > len(s) || s[i:i+len(name)] != name {
+		return false
+	}
+	if i > 0 {
+		prev, _ := utf8.DecodeLastRuneInString(s[:i])
+		if unicode.IsLetter(prev) || unicode.IsDigit(prev) {
+			return false
+		}
+	}
+	end := i + len(name)
+	if end < len(s) {
+		next, _ := utf8.DecodeRuneInString(s[end:])
+		if unicode.IsLetter(next) || unicode.IsDigit(next) {
+			return false
+		}
+	}
+	return true
+}
+
+// InvalidCustomOutputFields reports a -f / --fields template that contains no
+// known output key as a whole token. -f is a template: literal words (including
+// labels) and escape sequences (\t, \n) are allowed, so we only reject values
+// where nothing would be substituted (e.g. lefufu, idd). An empty fields
+// string is always valid. When keys is empty (no rows appended yet), the
+// check is skipped.
+func InvalidCustomOutputFields(fields string, keys []string) []string {
+	fields = strings.TrimSpace(fields)
+	if fields == "" || len(keys) == 0 {
+		return nil
+	}
+
+	sorted := make([]string, 0, len(keys))
+	for _, n := range keys {
+		if n != "" {
+			sorted = append(sorted, n)
+		}
+	}
+	if len(sorted) == 0 {
+		return nil
+	}
+	sort.Slice(sorted, func(i, j int) bool {
+		return len(sorted[i]) > len(sorted[j])
+	})
+
+	found := false
+	i := 0
+	for i < len(fields) {
+		// WriteCustomOutput turns \t / \n into real escapes; skip so the
+		// following letter is not glued onto a neighbouring token.
+		if fields[i] == '\\' {
+			i++
+			if i < len(fields) {
+				i++
+			}
+			continue
+		}
+		matched := false
+		for _, n := range sorted {
+			if matchesKnownNameAt(fields, i, n) {
+				i += len(n)
+				found = true
+				matched = true
+				break
+			}
+		}
+		if matched {
+			continue
+		}
+		i++
+	}
+	if found {
+		return nil
+	}
+	return []string{fields}
+}
+
+// RequireValidCustomFields makes WriteCustomOutput exit 1 when --fields is
+// unsupported. Use from read-only show/list paths; mutation commands leave the
+// default soft behaviour so a successful write is not followed by a non-zero exit.
+func (ow *OutputWriter) RequireValidCustomFields() *OutputWriter {
+	ow.hardCustomFieldsExit = true
+	return ow
+}
+
 // WriteCustomOutput prints one or multiple objects using custom formatting
 func (ow *OutputWriter) WriteCustomOutput(fields string) {
 	ow.finishExistingLine()
 	defaultKeys := make([]string, len(ow.Keys))
 	copy(defaultKeys, ow.Keys)
+
+	if missing := InvalidCustomOutputFields(fields, defaultKeys); len(missing) > 0 {
+		available := strings.Join(defaultKeys, ", ")
+		if available == "" {
+			available = "(none)"
+		}
+		Error("unsupported --fields value %q; available fields: %s", missing[0], available)
+		ow.customFieldsInvalid = true
+		if ow.hardCustomFieldsExit {
+			os.Exit(1)
+		}
+		return
+	}
+
 	sort.Sort(byLen(ow.Keys))
 
 	// Transcribe Data
@@ -301,6 +413,9 @@ func (ow *OutputWriter) FinishAndPrintOutput() {
 			ow.WriteMultipleObjectsJSON(common.PrettySet)
 		case "custom":
 			ow.WriteCustomOutput(common.OutputFields)
+			if ow.customFieldsInvalid {
+				os.Exit(1)
+			}
 		default:
 			ow.WriteTable()
 		}

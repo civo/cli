@@ -55,7 +55,7 @@ Example: civo domain record show RECORD_ID -o custom -f "ID: Name"`,
 		case "json":
 			ow.WriteSingleObjectJSON(common.PrettySet)
 		case "custom":
-			ow.WriteCustomOutput(common.OutputFields)
+			ow.RequireValidCustomFields().WriteCustomOutput(common.OutputFields)
 		default:
 			ow.WriteKeyValues()
 		}

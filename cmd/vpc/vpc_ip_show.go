@@ -54,7 +54,7 @@ var vpcIPShowCmd = &cobra.Command{
 		case "json":
 			ow.ToJSON(ip, common.PrettySet)
 		case "custom":
-			ow.WriteCustomOutput(common.OutputFields)
+			ow.RequireValidCustomFields().WriteCustomOutput(common.OutputFields)
 		default:
 			fmt.Println("VPC IP Details:")
 			fmt.Printf("ID: %s\n", ip.ID)

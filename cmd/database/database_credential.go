@@ -103,7 +103,7 @@ var dbCredentialCmd = &cobra.Command{
 			if common.OutputFormat == "json" {
 				ow.WriteSingleObjectJSON(common.PrettySet)
 			} else {
-				ow.WriteCustomOutput(common.OutputFields)
+				ow.RequireValidCustomFields().WriteCustomOutput(common.OutputFields)
 			}
 		} else {
 			ow.WriteKeyValues()
