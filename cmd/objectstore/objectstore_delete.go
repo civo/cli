@@ -47,6 +47,8 @@ var objectStoreDeleteCmd = &cobra.Command{
 					utility.Error("sorry we found more than one Object Store with that name in your account")
 					os.Exit(1)
 				}
+				utility.Error("%s", err)
+				os.Exit(1)
 			}
 			objectStoreList = append(objectStoreList, utility.Resource{ID: objectStore.ID, Name: objectStore.Name})
 		} else {

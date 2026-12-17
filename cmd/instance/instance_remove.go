@@ -32,12 +32,12 @@ If you wish to use a custom format, the available fields are:
 		utility.EnsureCurrentRegion()
 
 		client, err := config.CivoAPIClient()
-		if common.RegionSet != "" {
-			client.Region = common.RegionSet
-		}
 		if err != nil {
 			utility.Error("Creating the connection to Civo's API failed with %s", err)
 			os.Exit(1)
+		}
+		if common.RegionSet != "" {
+			client.Region = common.RegionSet
 		}
 
 		if len(args) == 1 {
@@ -51,6 +51,8 @@ If you wish to use a custom format, the available fields are:
 					utility.Error("sorry we found more than one instance with that name in your account")
 					os.Exit(1)
 				}
+				utility.Error("%s", err)
+				os.Exit(1)
 			}
 
 			instanceList = append(instanceList, utility.Resource{ID: instance.ID, Name: instance.Hostname})

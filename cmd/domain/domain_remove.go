@@ -41,6 +41,8 @@ var domainRemoveCmd = &cobra.Command{
 					utility.Error("sorry we found more than one domain with that name in your account")
 					os.Exit(1)
 				}
+				utility.Error("%s", err)
+				os.Exit(1)
 			}
 			domainList = append(domainList, utility.Resource{ID: domain.ID, Name: domain.Name})
 		} else {

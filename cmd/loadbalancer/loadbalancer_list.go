@@ -33,12 +33,12 @@ If you wish to use a custom format, the available fields are:
 		utility.EnsureCurrentRegion()
 
 		client, err := config.CivoAPIClient()
-		if common.RegionSet != "" {
-			client.Region = common.RegionSet
-		}
 		if err != nil {
 			utility.Error("Creating the connection to Civo's API failed with %s", err)
 			os.Exit(1)
+		}
+		if common.RegionSet != "" {
+			client.Region = common.RegionSet
 		}
 
 		lbs, err := client.ListLoadBalancers()
@@ -63,7 +63,7 @@ If you wish to use a custom format, the available fields are:
 				ow.AppendDataWithLabel("cluster_id", lb.ClusterID, "Cluster ID")
 				ow.AppendDataWithLabel("external_traffic_policy", lb.ExternalTrafficPolicy, "External Traffic Policy")
 				ow.AppendDataWithLabel("session_affinity", lb.SessionAffinity, "Session Affinity")
-				ow.AppendDataWithLabel("session_affinity_config_timeout", string(lb.SessionAffinityConfigTimeout), "Session Affinity ConfigT imeout")
+				ow.AppendDataWithLabel("session_affinity_config_timeout", sessionAffinityTimeout(lb.SessionAffinityConfigTimeout), "Session Affinity Config Timeout")
 			}
 
 			var backendList []string

@@ -50,6 +50,8 @@ var dbBackupDeleteCmd = &cobra.Command{
 						utility.Error("sorry we found more than one database with that name in your account")
 						os.Exit(1)
 					}
+					utility.Error("%s", err)
+					os.Exit(1)
 				}
 				backupList = append(backupList, utility.Resource{ID: bk.ID, Name: bk.Name})
 			} else {

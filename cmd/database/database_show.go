@@ -24,12 +24,12 @@ var dbShowCmd = &cobra.Command{
 		utility.EnsureCurrentRegion()
 
 		client, err := config.CivoAPIClient()
-		if common.RegionSet != "" {
-			client.Region = common.RegionSet
-		}
 		if err != nil {
 			utility.Error("Creating the connection to Civo's API failed with %s", err)
 			os.Exit(1)
+		}
+		if common.RegionSet != "" {
+			client.Region = common.RegionSet
 		}
 
 		if common.RegionSet != "" {
@@ -112,12 +112,6 @@ func appendDatabaseDetails(ow *utility.OutputWriter, db *civogo.Database) {
 	ow.AppendDataWithLabel("parameters", strings.Join(params, ", "), "Parameters")
 	if db.EarliestRestoreTime != nil || common.OutputFormat == "human" {
 		ow.AppendDataWithLabel("earliest_restore_time", formatRestoreWindow(db.EarliestRestoreTime), "Restore Window From")
-	}
-	if db.EngineVersion != "" {
-		ow.AppendDataWithLabel("engine_version", db.EngineVersion, "Engine")
-	}
-	if db.UpgradeAvailableTo != "" {
-		ow.AppendDataWithLabel("upgrade_available_to", db.UpgradeAvailableTo, "Upgrade Available")
 	}
 	if len(db.MajorUpgradesAvailable) > 0 {
 		ow.AppendDataWithLabel("major_upgrades_available", strings.Join(db.MajorUpgradesAvailable, ", "), "Major Upgrades Available")

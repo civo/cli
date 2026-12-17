@@ -18,6 +18,7 @@ If you wish to use a custom format, the available fields are:
 
 	* id
 	* name
+	* verified
 
 Example: civo domain ls -o custom -f "ID: Name"`,
 	Run: func(cmd *cobra.Command, args []string) {
@@ -39,6 +40,7 @@ Example: civo domain ls -o custom -f "ID: Name"`,
 
 			ow.AppendDataWithLabel("id", domain.ID, "ID")
 			ow.AppendDataWithLabel("name", domain.Name, "Name")
+			ow.AppendDataWithLabel("verified", utility.BoolToYesNo(domain.Verified), "Verified")
 		}
 
 		ow.FinishAndPrintOutput()

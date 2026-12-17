@@ -25,12 +25,12 @@ civo ip assign <ip id> --instance <instance ID>`,
 		utility.EnsureCurrentRegion()
 
 		client, err := config.CivoAPIClient()
-		if common.RegionSet != "" {
-			client.Region = common.RegionSet
-		}
 		if err != nil {
 			utility.Error("Creating the connection to Civo's API failed with %s", err)
 			os.Exit(1)
+		}
+		if common.RegionSet != "" {
+			client.Region = common.RegionSet
 		}
 
 		ip, err := client.FindIP(args[0])
@@ -43,6 +43,7 @@ civo ip assign <ip id> --instance <instance ID>`,
 				os.Exit(1)
 			} else {
 				utility.Error("%s", err)
+				os.Exit(1)
 			}
 		}
 
@@ -56,6 +57,7 @@ civo ip assign <ip id> --instance <instance ID>`,
 				os.Exit(1)
 			} else {
 				utility.Error("%s", err)
+				os.Exit(1)
 			}
 		}
 

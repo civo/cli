@@ -20,7 +20,7 @@ var waitKubernetes, saveConfigKubernetes, mergeConfigKubernetes, switchConfigKub
 var kubernetesVersion, targetNodesSize, clusterName, clusterType, applications, removeapplications, networkID, existingFirewall, cniPlugin, volumeType string
 var kubernetesCluster *civogo.KubernetesCluster
 
-var kubernetesCreateCmdExample = `civo kubernetes create CLUSTER_NAME [flags]
+var kubernetesCreateCmdExample = `civo kubernetes create [CLUSTER_NAME] [flags]
 
 Notes:
 * The '--create-firewall' will open the ports 80,443 and 6443 in the firewall if '--firewall-rules' is not used.
@@ -61,13 +61,13 @@ var kubernetesCreateCmd = &cobra.Command{
 		}
 
 		client, err := config.CivoAPIClient()
-		if common.RegionSet != "" {
-			client.Region = common.RegionSet
-		}
-
 		if err != nil {
 			utility.Error("Creating the connection to Civo's API failed with %s", err)
 			os.Exit(1)
+		}
+
+		if common.RegionSet != "" {
+			client.Region = common.RegionSet
 		}
 
 		if !strings.Contains(targetNodesSize, ".kube.") {
@@ -263,7 +263,13 @@ var kubernetesCreateCmd = &cobra.Command{
 				os.Exit(1)
 			}
 
-			err = utility.ObtainKubeConfig(localPathConfig, kube.KubeConfig, mergeConfigKubernetes, switchConfigKubernetes, kube.Name)
+			kubeconfigWritePath, homeErr := utility.KubeConfigWritePath(localPathConfig)
+			if homeErr != nil {
+				utility.Error("%s", homeErr)
+				os.Exit(1)
+			}
+
+			err = utility.ObtainKubeConfig(kubeconfigWritePath, kube.KubeConfig, mergeConfigKubernetes, switchConfigKubernetes, kube.Name)
 			if err != nil {
 				utility.Error("Saving the cluster config failed with %s", err)
 				os.Exit(1)
