@@ -287,6 +287,10 @@ func prettyprint(b []byte) ([]byte, error) {
 
 func (ow *OutputWriter) FinishAndPrintOutput() {
 	ow.finishExistingLine()
+	if common.OutputFormat == "custom" && common.OutputFields == "" {
+		Error("-o custom needs --fields, see --help for the available fields")
+		os.Exit(1)
+	}
 	if len(ow.Values) == 0 {
 		var region string
 		if common.RegionSet != "" {
@@ -300,9 +304,31 @@ func (ow *OutputWriter) FinishAndPrintOutput() {
 		case "json":
 			ow.WriteMultipleObjectsJSON(common.PrettySet)
 		case "custom":
+			if !fieldsNameAKey(common.OutputFields, ow.Keys) {
+				Error("--fields \"%s\" has none of the available fields: %s", common.OutputFields, strings.Join(ow.Keys, ", "))
+				os.Exit(1)
+			}
 			ow.WriteCustomOutput(common.OutputFields)
 		default:
 			ow.WriteTable()
 		}
 	}
+}
+
+// fieldsNameAKey reports whether the --fields template names at least one of
+// keys, with no letter or digit right before or after it, so id_name names
+// both id and name. A template can also hold literal text, so one with no key
+// at all is the only kind of typo that can be told apart from it.
+func fieldsNameAKey(fields string, keys []string) bool {
+	fields = strings.NewReplacer(`\t`, " ", `\n`, " ").Replace(fields)
+	for _, key := range keys {
+		if key == "" {
+			continue
+		}
+		re := regexp.MustCompile(`(^|[^A-Za-z0-9])` + regexp.QuoteMeta(key) + `($|[^A-Za-z0-9])`)
+		if re.MatchString(fields) {
+			return true
+		}
+	}
+	return false
 }

@@ -12,7 +12,7 @@ import (
 var networkListCmd = &cobra.Command{
 	Use:     "ls",
 	Aliases: []string{"list", "all"},
-	Example: `civo network ls -o custom -f "ID: Name (CIDR)"`,
+	Example: `civo network ls -o custom -f "id: label (region)"`,
 	Short:   "List networks",
 	Long: `List all available networks.
 If you wish to use a custom format, the available fields are:
