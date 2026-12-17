@@ -258,6 +258,18 @@ func TestFindConnection(t *testing.T) {
 	assertOutput(t, connectionOutput(items[:1]), map[string]string{"id": "c-1", "filestore_id": "fs-1", "network_id": "net-a", "mount_ip": "10.0.0.5", "status": "ready", "created_at": "2026-01-02T03:04:05Z"})
 }
 
+func TestFindConnectionConnectionIDBeatsNetworkName(t *testing.T) {
+	api := &fakeAPI{pages: map[string]string{
+		"/v2/filestores/fs-1/networks?1": pageOf(1, 1, connJSON("c-1", "net-a")+","+connJSON("c-2", "net-b")),
+		"/v2/networks?1":                 `[{"id":"net-a","label":"c-2","name":"c-2"},{"id":"net-b","label":"bravo","name":"bravo"}]`,
+	}}
+	_, c := clientFor(t, api)
+	got, err := findConnection(c, "fs-1", "c-2")
+	if err != nil || got == nil || got.ID != "c-2" {
+		t.Fatalf("connection ID must beat a network named c-2: got %+v, %v, want c-2", got, err)
+	}
+}
+
 func TestFindConnectionByNetworkName(t *testing.T) {
 	const networks = `[{"id":"net-a","label":"alpha-label","name":"alpha-net"},{"id":"net-b","label":"bravo","name":"bravo"},{"id":"net-c","label":"charlie","name":"charlie"},` +
 		`{"id":"net-d","label":"shared","name":"dup-d"},{"id":"net-e","label":"shared","name":"dup-e"}]`
