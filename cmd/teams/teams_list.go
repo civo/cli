@@ -18,6 +18,7 @@ var teamsListCmd = &cobra.Command{
 		client, err := config.CivoAPIClient()
 		if err != nil {
 			utility.Error("Creating the connection to Civo's API failed with %s", err)
+			os.Exit(1)
 		}
 		teams, err := client.ListTeams()
 		if err != nil {
