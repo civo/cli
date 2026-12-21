@@ -184,12 +184,12 @@ If you wish to use a custom format, the available fields are:
 			if len(kubernetesCluster.Instances) > 0 {
 				fmt.Println()
 				for _, pool := range kubernetesCluster.Pools {
-					ow.WriteHeader(fmt.Sprintf("Pool (%s)", pool.ID[:6]))
+					ow.WriteHeader(fmt.Sprintf("Pool (%s)", utility.TrimID(pool.ID)))
 					owNode := utility.NewOutputWriter()
 
 					for _, instance := range kubernetesCluster.Instances {
 						for _, pinstance := range pool.InstanceNames {
-							if instance.Hostname != "" && strings.Contains(pinstance, instance.Hostname[5:]) {
+							if matchesPoolInstance(pinstance, instance.Hostname) {
 								owNode.StartLine()
 								owNode.AppendData("Name", instance.Hostname)
 								owNode.AppendData("IP", instance.PublicIP)
@@ -227,4 +227,17 @@ If you wish to use a custom format, the available fields are:
 			}
 		}
 	},
+}
+
+// matchesPoolInstance checks whether a pool instance name matches an instance hostname,
+// stripping the 5-character cluster prefix when present without panicking on short hostnames.
+func matchesPoolInstance(pinstance, hostname string) bool {
+	if hostname == "" {
+		return false
+	}
+	suffix := hostname
+	if len(hostname) > 5 {
+		suffix = hostname[5:]
+	}
+	return strings.Contains(pinstance, suffix)
 }

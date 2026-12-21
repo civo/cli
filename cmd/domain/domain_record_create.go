@@ -42,31 +42,10 @@ var domainRecordCreateCmd = &cobra.Command{
 			Priority: recordPriority,
 		}
 
-		// Sanitace the record type
-		recordType = strings.ReplaceAll(recordType, " ", "")
-
-		if recordType == "A" || recordType == "a" || recordType == "alias" {
-			newRecordConfig.Type = civogo.DNSRecordTypeA
-		}
-
-		if recordType == "CNAME" || recordType == "cname" || recordType == "canonical" {
-			newRecordConfig.Type = civogo.DNSRecordTypeCName
-		}
-
-		if recordType == "MX" || recordType == "mx" || recordType == "mail" {
-			newRecordConfig.Type = civogo.DNSRecordTypeMX
-		}
-
-		if recordType == "TXT" || recordType == "txt" || recordType == "text" {
-			newRecordConfig.Type = civogo.DNSRecordTypeTXT
-		}
-
-		if recordType == "SRV" || recordType == "srv" || recordType == "service" {
-			newRecordConfig.Type = civogo.DNSRecordTypeSRV
-		}
-
-		if recordType == "NS" || recordType == "ns" || recordType == "nameserver" {
-			newRecordConfig.Type = civogo.DNSRecordTypeNS
+		newRecordConfig.Type, err = parseRecordType(recordType)
+		if err != nil {
+			utility.Error("%s", err)
+			os.Exit(1)
 		}
 
 		record, err := client.CreateDNSRecord(domain.ID, newRecordConfig)
@@ -75,7 +54,7 @@ var domainRecordCreateCmd = &cobra.Command{
 			os.Exit(1)
 		}
 
-		ow := utility.NewOutputWriterWithMap(map[string]string{"id": domain.ID, "name": domain.Name})
+		ow := dnsRecordOutputWriter(record)
 
 		switch common.OutputFormat {
 		case "json":
@@ -83,7 +62,7 @@ var domainRecordCreateCmd = &cobra.Command{
 		case "custom":
 			ow.WriteCustomOutput(common.OutputFields)
 		default:
-			fmt.Printf("Created %s record %s for %s with a TTL of %s seconds and with a priority of %s with ID %s", utility.Green(string(record.Type)), utility.Green(record.Name), utility.Green(domain.Name), utility.Green(strconv.Itoa(record.TTL)), utility.Green(strconv.Itoa(record.Priority)), utility.Green(record.ID))
+			fmt.Printf("Created %s record %s for %s with a TTL of %s seconds and with a priority of %s with ID %s\n", utility.Green(strings.ToUpper(string(record.Type))), utility.Green(record.Name), utility.Green(domain.Name), utility.Green(strconv.Itoa(record.TTL)), utility.Green(strconv.Itoa(record.Priority)), utility.Green(record.ID))
 		}
 	},
 }

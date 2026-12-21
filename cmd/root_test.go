@@ -46,3 +46,16 @@ func TestOutputFlagCompletesFormats(t *testing.T) {
 		}
 	}
 }
+
+func TestFilestoreCommandsAreRegistered(t *testing.T) {
+	for _, path := range [][]string{
+		{"filestore"}, {"filestores", "ls"}, {"filestore", "show"}, {"filestore", "create"}, {"filestore", "rm"},
+		{"filestore", "network", "ls"}, {"filestore", "network", "connect"}, {"filestore", "network", "disconnect"},
+		{"filestore", "share", "ls"}, {"filestore", "share", "show"}, {"filestore", "share", "create"}, {"filestore", "shares", "rm"},
+	} {
+		cmd, rest, err := rootCmd.Find(path)
+		if err != nil || len(rest) != 0 || cmd == nil || cmd == rootCmd {
+			t.Errorf("expected %v to resolve to a command, got %v, %v, %v", path, cmd, rest, err)
+		}
+	}
+}

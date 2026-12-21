@@ -21,6 +21,7 @@ Civo CLI is a tool to manage your [Civo.com](https://www.civo.com) account from 
 - [Firewalls](#firewalls)
 - [Networks](#networks)
 - [Database Backup and Restore](./doc/DTABASE_BACKUP_RESTORE.md)
+- [Filestores](#filestores)
 - [Object Stores](#object-stores)
 - [Object Store Credentials](#object-store-credentials)
 - [Load Balancers](#load-balancers)
@@ -1676,6 +1677,57 @@ Removal of a network, provided you do not need it and your applications do not d
 $ civo network remove 74b69006-ea59-46a0-96c4-63f5bfa290e1
 Removed the network cli-demo with ID 74b69006-ea59-46a0-96c4-63f5bfa290e1
 ```
+
+## Filestores
+
+#### Introduction
+
+A filestore holds NFS shares that you mount over a network. Filestore commands work in your current region, or the one given with `--region`. A filestore is addressed by its label or ID.
+
+Filestore is only offered in a subset of Civo regions, and access is enabled per account. If a command says Filestore is not available, contact Civo sales or support to request access.
+
+#### Creating and listing filestores
+
+```sh
+civo filestore create my-files --wait
+civo filestore ls
+civo filestore show my-files
+```
+
+#### Connecting a filestore to a network
+
+A filestore is reachable for mounting only on the networks it is connected to. `--network` takes the network ID, or its exact name or label (a part of a name does not match). `--mount-ip` is required. It is the IP from the network's range that clients mount against. `civo filestore network connect` exits 0 once the connection is created. Its status is shown by `civo filestore network ls FILESTORE`; the exit code does not show that the connection is ready.
+
+```sh
+civo filestore network connect my-files --network my-network --mount-ip 10.0.0.50
+civo filestore network ls my-files
+civo filestore network disconnect my-files CONNECTION_ID_OR_NETWORK_ID_OR_NETWORK_NAME
+```
+
+`disconnect` accepts the connection ID, the network ID, or the exact network name or label. A part of a name does not match.
+
+#### Shares
+
+A share is an NFS export with a size in GiB (1 to 102400). Its path cannot be changed after it is created. A share is addressed by its label or ID; if two shares have the same label, use the ID.
+
+```sh
+civo filestore share create my-files --path /data --size-gb 100 --protocols nfsv4 --label data --wait
+civo filestore share ls my-files
+civo filestore share show my-files data
+civo filestore share update my-files data --protocols nfsv3,nfsv4 --wait
+civo filestore share resize my-files data --size-gb 200 --wait
+civo filestore share rm my-files data
+```
+
+`share update` sets the protocols the share is served over (`nfsv3`, `nfsv4` or `nfsv3,nfsv4`). See `civo filestore share update --help` for the limits on changing protocols. `share resize` sets the new size in GiB (1 to 102400).
+
+#### Deleting filestores
+
+```sh
+civo filestore rm my-files
+```
+
+Removing a filestore also disconnects its networks, so clients on those networks can no longer mount it.
 
 ## Object Stores
 

@@ -9,6 +9,7 @@ import (
 	"github.com/civo/cli/cmd/database"
 	"github.com/civo/cli/cmd/diskimage"
 	"github.com/civo/cli/cmd/domain"
+	"github.com/civo/cli/cmd/filestore"
 	"github.com/civo/cli/cmd/firewall"
 	"github.com/civo/cli/cmd/instance"
 	"github.com/civo/cli/cmd/ip"
@@ -150,6 +151,7 @@ func init() {
 	rootCmd.AddCommand(database.DBCmd)
 	rootCmd.AddCommand(diskimage.DiskImageCmd)
 	rootCmd.AddCommand(domain.DomainCmd)
+	rootCmd.AddCommand(filestore.FilestoreCmd)
 	rootCmd.AddCommand(firewall.FirewallCmd)
 	rootCmd.AddCommand(instance.InstanceCmd)
 	rootCmd.AddCommand(ip.IPCmd)
