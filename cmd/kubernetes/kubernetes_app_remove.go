@@ -50,9 +50,12 @@ var kubernetesAppRemoveCmd = &cobra.Command{
 		tmpFile, err := os.CreateTemp(os.TempDir(), "kubeconfig-")
 		if err != nil {
 			utility.Error("Cannot create temporary file: %v", err)
+			os.Exit(1)
 		}
 		if _, err = tmpFile.Write([]byte(kube.KubeConfig)); err != nil {
 			utility.Error("Failed to write to temporary file: %v", err)
+			os.Remove(tmpFile.Name())
+			os.Exit(1)
 		}
 		defer os.Remove(tmpFile.Name())
 		for _, split := range allApps {

@@ -49,6 +49,7 @@ var instancePublicIPCmd = &cobra.Command{
 		_, err = client.UpdateInstance(instance)
 		if err != nil {
 			utility.Error("%s", err)
+			os.Exit(1)
 		}
 
 		ow := utility.NewOutputWriter()
