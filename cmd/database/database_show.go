@@ -79,7 +79,7 @@ var dbShowCmd = &cobra.Command{
 		case "json":
 			ow.WriteMultipleObjectsJSON(common.PrettySet)
 		case "custom":
-			ow.WriteCustomOutput(common.OutputFields)
+			ow.RequireValidCustomFields().WriteCustomOutput(common.OutputFields)
 		default:
 			ow.WriteKeyValues()
 			fmt.Println("To get the credentials, run : civo db credential", db.Name)

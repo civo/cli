@@ -61,7 +61,7 @@ If you wish to use a custom format, the available fields are:
 		case "json":
 			ow.WriteSingleObjectJSON(common.PrettySet)
 		case "custom":
-			ow.WriteCustomOutput(common.OutputFields)
+			ow.RequireValidCustomFields().WriteCustomOutput(common.OutputFields)
 		default:
 			if common.OutputFormat == common.OutputFormatHuman {
 				fmt.Printf("Resource Snapshot: %s (%s)\n\n", utility.Green(snapshot.Name), snapshot.ID)

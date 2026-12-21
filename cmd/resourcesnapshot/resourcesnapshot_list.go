@@ -56,7 +56,7 @@ If you wish to use a custom format, the available fields are:
 		case common.OutputFormatJSON:
 			ow.WriteMultipleObjectsJSON(common.PrettySet)
 		case common.OutputFormatCustom:
-			ow.WriteCustomOutput(common.OutputFields)
+			ow.RequireValidCustomFields().WriteCustomOutput(common.OutputFields)
 		case common.OutputFormatHuman:
 			ow.WriteTable()
 		default:

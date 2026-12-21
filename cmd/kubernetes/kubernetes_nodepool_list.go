@@ -61,7 +61,7 @@ var kubernetesNodePoolListCmd = &cobra.Command{
 		}
 
 		if common.OutputFormat == "custom" {
-			ow.WriteCustomOutput(common.OutputFields)
+			ow.RequireValidCustomFields().WriteCustomOutput(common.OutputFields)
 		}
 	},
 }

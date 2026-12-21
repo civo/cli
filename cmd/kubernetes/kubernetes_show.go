@@ -124,7 +124,7 @@ If you wish to use a custom format, the available fields are:
 			if common.OutputFormat == "json" {
 				ow.ToJSON(kubernetesCluster, common.PrettySet)
 			} else {
-				ow.WriteCustomOutput(common.OutputFields)
+				ow.RequireValidCustomFields().WriteCustomOutput(common.OutputFields)
 			}
 		} else {
 			ow.WriteKeyValues()
