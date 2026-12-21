@@ -24,7 +24,8 @@ If you wish to use a custom format, the available fields are:
 	* id
 	* hostname
 	* reverse_dns
-	* tags`,
+	* tags
+	* notes`,
 	Run: func(cmd *cobra.Command, args []string) {
 		utility.EnsureCurrentRegion()
 
@@ -59,6 +60,8 @@ If you wish to use a custom format, the available fields are:
 			ow.AppendDataWithLabel("id", instance.ID, "ID")
 			ow.AppendDataWithLabel("hostname", instance.Hostname, "Hostname")
 			ow.AppendDataWithLabel("reverse_dns", instance.ReverseDNS, "Reverse DNS")
+			// The tags just set: instance was fetched before the update.
+			ow.AppendDataWithLabel("tags", tags, "Tags")
 			ow.AppendDataWithLabel("notes", instance.Notes, "Notes")
 			if common.OutputFormat == "json" {
 				ow.WriteSingleObjectJSON(common.PrettySet)
