@@ -38,7 +38,7 @@ var permissionsListCmd = &cobra.Command{
 		case "json":
 			ow.WriteMultipleObjectsJSON(common.PrettySet)
 		case "custom":
-			ow.WriteCustomOutput(common.OutputFields)
+			ow.RequireValidCustomFields().WriteCustomOutput(common.OutputFields)
 		default:
 			ow.WriteTable()
 		}

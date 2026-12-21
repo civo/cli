@@ -54,7 +54,7 @@ var vpcSubnetShowCmd = &cobra.Command{
 		case "json":
 			ow.ToJSON(subnet, common.PrettySet)
 		case "custom":
-			ow.WriteCustomOutput(common.OutputFields)
+			ow.RequireValidCustomFields().WriteCustomOutput(common.OutputFields)
 		default:
 			fmt.Println("VPC Subnet Details:")
 			fmt.Printf("ID: %s\n", subnet.ID)

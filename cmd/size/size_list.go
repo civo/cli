@@ -95,7 +95,7 @@ Example: civo size ls -o custom -f "name: description (type)"`,
 		case "json":
 			ow.WriteMultipleObjectsJSON(common.PrettySet)
 		case "custom":
-			ow.WriteCustomOutput(common.OutputFields)
+			ow.RequireValidCustomFields().WriteCustomOutput(common.OutputFields)
 		default:
 			ow.WriteTable()
 		}

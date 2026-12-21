@@ -54,7 +54,7 @@ var networkShowCmd = &cobra.Command{
 		case "json":
 			ow.WriteSingleObjectJSON(common.PrettySet)
 		case "custom":
-			ow.WriteCustomOutput(common.OutputFields)
+			ow.RequireValidCustomFields().WriteCustomOutput(common.OutputFields)
 		default:
 			fmt.Println("Network Details:")
 			fmt.Printf("ID: %s\n", network.ID)

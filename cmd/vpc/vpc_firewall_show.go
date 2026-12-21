@@ -52,7 +52,7 @@ var vpcFirewallShowCmd = &cobra.Command{
 		case "json":
 			ow.ToJSON(firewall, common.PrettySet)
 		case "custom":
-			ow.WriteCustomOutput(common.OutputFields)
+			ow.RequireValidCustomFields().WriteCustomOutput(common.OutputFields)
 		default:
 			fmt.Println("VPC Firewall Details:")
 			fmt.Printf("ID: %s\n", firewall.ID)

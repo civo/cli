@@ -79,7 +79,7 @@ func postgresScheduledBackups(backups *civogo.PaginatedDatabaseBackup) {
 	case "json":
 		ow.WriteMultipleObjectsJSON(common.PrettySet)
 	case "custom":
-		ow.WriteCustomOutput(common.OutputFields)
+		ow.RequireValidCustomFields().WriteCustomOutput(common.OutputFields)
 	default:
 		if printMsg {
 			fmt.Println("Scheduled backup")
@@ -116,7 +116,7 @@ func postgresManualBackups(backups *civogo.PaginatedDatabaseBackup) {
 	case "json":
 		ow.WriteMultipleObjectsJSON(common.PrettySet)
 	case "custom":
-		ow.WriteCustomOutput(common.OutputFields)
+		ow.RequireValidCustomFields().WriteCustomOutput(common.OutputFields)
 	default:
 		if printMsg {
 			fmt.Println("Manual backups")
@@ -150,7 +150,7 @@ func mysqlBackups(backups *civogo.PaginatedDatabaseBackup) {
 	case "json":
 		ow.WriteMultipleObjectsJSON(common.PrettySet)
 	case "custom":
-		ow.WriteCustomOutput(common.OutputFields)
+		ow.RequireValidCustomFields().WriteCustomOutput(common.OutputFields)
 	default:
 		if printMsg {
 			fmt.Println("Manual backups")
