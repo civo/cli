@@ -28,9 +28,8 @@ If you wish to use a custom format, the available fields are:
 	* cpu_cores
 	* ram_mb
 	* disk_gb
-	* selectable
 
-Example: civo size ls -o custom -f "Code: name (type)"`,
+Example: civo size ls -o custom -f "name: description (type)"`,
 	Run: func(cmd *cobra.Command, args []string) {
 		client, err := config.CivoAPIClient()
 		if err != nil {

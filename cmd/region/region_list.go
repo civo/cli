@@ -22,7 +22,7 @@ If you wish to use a custom format, the available fields are:
 	* country
 	* current
 
-Example: civo region ls -o custom -f "Code: Name (Region)"`,
+Example: civo region ls -o custom -f "code: name (country)"`,
 	Run: func(cmd *cobra.Command, args []string) {
 		client, err := config.CivoAPIClient()
 		if err != nil {

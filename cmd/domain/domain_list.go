@@ -20,7 +20,7 @@ If you wish to use a custom format, the available fields are:
 	* name
 	* verified
 
-Example: civo domain ls -o custom -f "ID: Name"`,
+Example: civo domain ls -o custom -f "id: name"`,
 	Run: func(cmd *cobra.Command, args []string) {
 		client, err := config.CivoAPIClient()
 		if err != nil {

@@ -29,7 +29,7 @@ If you wish to use a custom format, the available fields are:
 	* created_at
 	* updated_at
 
-Example: civo domain record show RECORD_ID -o custom -f "ID: Name"`,
+Example: civo domain record show DOMAIN RECORD_ID -o custom -f "name: value (type)"`,
 	Run: func(cmd *cobra.Command, args []string) {
 		client, err := config.CivoAPIClient()
 		if err != nil {

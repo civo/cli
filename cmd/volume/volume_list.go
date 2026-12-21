@@ -34,7 +34,7 @@ If you wish to use a custom format, the available fields are:
 	* mount_point
 	* status
 
-Example: civo volume ls -o custom -f "ID: Name (SizeGigabytes)`,
+Example: civo volume ls -o custom -f "id: name (size_gigabytes)"`,
 	Run: func(cmd *cobra.Command, args []string) {
 		utility.EnsureCurrentRegion()
 
