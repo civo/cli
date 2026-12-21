@@ -14,7 +14,7 @@ import (
 var loadBalancerShowCmd = &cobra.Command{
 	Use:     "show",
 	Aliases: []string{"get", "inspect"},
-	Example: `civo loadbalancer show ID/NAME -o custom -f "ID: Name"`,
+	Example: `civo loadbalancer show ID/NAME -o custom -f "id: name (public_ip)"`,
 	Args:    cobra.MinimumNArgs(1),
 	Short:   "Show load balancer",
 	Long: `Show a specified load balancer.
@@ -31,7 +31,8 @@ If you wish to use a custom format, the available fields are:
 	* external_traffic_policy
 	* session_affinity
 	* session_affinity_config_timeout
-	* dns_entry`,
+	* dns_entry
+	* Backends`,
 	Run: func(cmd *cobra.Command, args []string) {
 		utility.EnsureCurrentRegion()
 

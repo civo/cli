@@ -12,47 +12,47 @@ import (
 var quotaCmd = &cobra.Command{
 	Use:     "quota",
 	Aliases: []string{"quotas"},
-	Example: `civo quota show -o custom -f "InstanceCountUsage/InstanceCountLimit"`,
+	Example: `civo quota show -o custom -f "instance_count_usage/instance_count_limit"`,
 	Short:   "Show quota",
 	Long: `Show your current quota and usage.
 If you wish to use a custom format, the available fields are:
 
-	* InstanceCountLimit
-	* InstanceCountUsage
-	* CPUCoreLimit
-	* CPUCoreUsage
-	* RAMMegabytesLimit
-	* RAMMegabytesUsage
-	* DiskGigabytesLimit
-	* DiskGigabytesUsage
-	* DiskVolumeCountLimit
-	* DiskVolumeCountUsage
-	* DiskSnapshotCountLimit
-	* DiskSnapshotCountUsage
-	* PublicIPAddressLimit
-	* PublicIPAddressUsage
-	* SubnetCountLimit
-	* SubnetCountUsage
-	* NetworkCountLimit
-	* NetworkCountUsage
-	* SecurityGroupLimit
-	* SecurityGroupUsage
-	* SecurityGroupRuleLimit
-	* SecurityGroupRuleUsage
-	* LoadBalancerCountLimit
-	* LoadBalancerCountUsage
-	* ObjectStoreGigabytesLimit
-	* ObjectStoreGigabytesUsage
-	* DatabaseCountLimit
-	* DatabaseCountUsage
-	* DatabaseCPUCoreLimit
-	* DatabaseCPUCoreUsage
-	* DatabaseRAMMegabytesLimit
-	* DatabaseRAMMegabytesUsage
-	* DatabaseDiskGigabytesLimit
-	* DatabaseDiskGigabytesUsage
-	* DatabaseSnapshotCountLimit
-	* DatabaseSnapshotCountUsage`,
+	* instance_count_limit
+	* instance_count_usage
+	* cpu_core_limit
+	* cpu_core_usage
+	* ram_mb_limit
+	* ram_mb_usage
+	* disk_gb_limit
+	* disk_gb_usage
+	* disk_volume_count_limit
+	* disk_volume_count_usage
+	* disk_snapshot_count_limit
+	* disk_snapshot_count_usage
+	* public_ip_address_limit
+	* public_ip_address_usage
+	* subnet_count_limit
+	* subnet_count_usage
+	* network_count_limit
+	* network_count_usage
+	* security_group_limit
+	* security_group_usage
+	* security_group_rule_limit
+	* security_group_rule_usage
+	* loadbalancer_count_limit
+	* loadbalancer_count_usage
+	* objectstore_gb_limit
+	* objectstore_gb_usage
+	* database_count_limit
+	* database_count_usage
+	* database_cpu_core_limit
+	* database_cpu_core_usage
+	* database_ram_mb_limit
+	* database_ram_mb_usage
+	* database_disk_gb_limit
+	* database_disk_gb_usage
+	* database_snapshot_count_limit
+	* database_snapshot_count_usage`,
 	Run: func(cmd *cobra.Command, args []string) {
 		client, err := config.CivoAPIClient()
 		if err != nil {

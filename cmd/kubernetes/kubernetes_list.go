@@ -14,16 +14,17 @@ import (
 var kubernetesListCmd = &cobra.Command{
 	Use:     "ls",
 	Aliases: []string{"list", "all"},
-	Example: `civo kubernetes ls -o custom -f "ID: Name"`,
+	Example: `civo kubernetes ls -o custom -f "id: name"`,
 	Short:   "List all Kubernetes clusters",
 	Long: `List all Kubernetes clusters.
 If you wish to use a custom format, the available fields are:
 
 	* id
 	* name
-	* region
+	* cluster_type
 	* nodes
 	* pools
+	* conditions (only when the API reports cluster conditions)
 	* status`,
 	Run: func(cmd *cobra.Command, args []string) {
 		utility.EnsureCurrentRegion()

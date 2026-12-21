@@ -26,7 +26,7 @@ If you wish to use a custom format, the available fields are:
 	* verification_record_name
 	* verification_record_value
 
-Example: civo domain show DOMAIN -o custom -f "Name: Verified"`,
+Example: civo domain show DOMAIN -o custom -f "name: verified"`,
 	Run: func(cmd *cobra.Command, args []string) {
 		client, err := config.CivoAPIClient()
 		if err != nil {

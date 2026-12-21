@@ -16,26 +16,26 @@ import (
 var kubernetesShowCmd = &cobra.Command{
 	Use:     "show",
 	Aliases: []string{"get", "inspect"},
-	Example: `civo kubernetes show ID/HOSTNAME -o custom -f "ID: Code (DefaultUsername)"`,
+	Example: `civo kubernetes show ID/HOSTNAME -o custom -f "ID: Name (KubernetesVersion)"`,
 	Args:    cobra.MinimumNArgs(1),
 	Short:   "Show Kubernetes cluster",
 	Long: `Show a specified Kubernetes cluster.
 If you wish to use a custom format, the available fields are:
 
 	* ID
-	* Code
 	* Name
+	* ClusterType
+	* Region
 	* Nodes
 	* Size
-	* CPUCores
-	* RAMMegabytes
-	* DiskGigabytes
 	* Status
+	* Firewall
 	* KubernetesVersion
+	* UpgradeAvailableTo
 	* APIEndPoint
 	* MasterIP
 	* DNSEntry
-	* InstalledApplications`,
+	* InstalledApplications (only when the cluster has applications installed)`,
 	ValidArgsFunction: func(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
 		if len(args) == 0 {
 			return getAllKubernetesList(), cobra.ShellCompDirectiveNoFileComp
