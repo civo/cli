@@ -203,9 +203,8 @@ func checkConfigFile(filename string) error {
 	}
 
 	file, err := os.Stat(filename)
-	if os.IsNotExist(err) {
-		_, err := os.Create(filename)
-		if err != nil {
+	if err != nil {
+		if !os.IsNotExist(err) {
 			return err
 		}
 		err = os.WriteFile(filename, fileContend, 0600)
@@ -213,15 +212,11 @@ func checkConfigFile(filename string) error {
 			fmt.Println(err)
 			os.Exit(1)
 		}
-
-	} else {
-		size := file.Size()
-		if size == 0 {
-			err = os.WriteFile(filename, fileContend, 0600)
-			if err != nil {
-				fmt.Println(err)
-				os.Exit(1)
-			}
+	} else if file.Size() == 0 {
+		err = os.WriteFile(filename, fileContend, 0600)
+		if err != nil {
+			fmt.Println(err)
+			os.Exit(1)
 		}
 	}
 
