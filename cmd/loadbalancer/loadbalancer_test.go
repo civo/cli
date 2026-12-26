@@ -20,6 +20,10 @@ const testLoadBalancers = `[
 	{"id": "lb-2", "name": "api", "algorithm": "round_robin"}
 ]`
 
+// testLoadBalancerDetails is lb-1 when requested by ID. It has a service_name,
+// which testLoadBalancers leaves out, so a test can tell which one was used.
+const testLoadBalancerDetails = `{"id": "lb-1", "name": "web", "service_name": "web-svc", "algorithm": "round_robin", "session_affinity": "ClientIP", "session_affinity_config_timeout": 10800}`
+
 // runWithFakeAPI points the CLI at a fake API that serves testLoadBalancers,
 // runs cmd with the given output settings and returns what it printed.
 func runWithFakeAPI(t *testing.T, cmd *cobra.Command, args []string, format, fields string) string {
@@ -46,7 +50,7 @@ func runWithFakeAPI(t *testing.T, cmd *cobra.Command, args []string, format, fie
 		case "/v2/loadbalancers":
 			_, _ = w.Write([]byte(testLoadBalancers))
 		case "/v2/loadbalancers/lb-1":
-			_, _ = w.Write(lbs[0])
+			_, _ = w.Write([]byte(testLoadBalancerDetails))
 		case "/v2/loadbalancers/lb-2":
 			_, _ = w.Write(lbs[1])
 		default:
@@ -125,6 +129,26 @@ func TestLoadBalancerShowSessionAffinityTimeout(t *testing.T) {
 			got := runWithFakeAPI(t, loadBalancerShowCmd, []string{tt.id}, "custom", "session_affinity_config_timeout")
 			if got != tt.want {
 				t.Errorf("got %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestLoadBalancerShowByIDOrName(t *testing.T) {
+	// ID, name and part of the name, as in the other show commands.
+	for _, arg := range []string{"lb-1", "web", "we"} {
+		t.Run(arg, func(t *testing.T) {
+			output := runWithFakeAPI(t, loadBalancerShowCmd, []string{arg}, "json", "")
+
+			var lb map[string]any
+			if err := json.Unmarshal([]byte(output), &lb); err != nil {
+				t.Fatalf("output is not a JSON object: %v\n%s", err, output)
+			}
+			if lb["id"] != "lb-1" {
+				t.Errorf("id = %v, want lb-1", lb["id"])
+			}
+			if lb["service_name"] != "web-svc" {
+				t.Errorf("service_name = %v, want web-svc", lb["service_name"])
 			}
 		})
 	}

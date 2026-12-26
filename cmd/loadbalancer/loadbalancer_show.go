@@ -45,7 +45,13 @@ If you wish to use a custom format, the available fields are:
 			client.Region = common.RegionSet
 		}
 
-		lb, err := client.GetLoadBalancer(args[0])
+		lb, err := client.FindLoadBalancer(args[0])
+		if err != nil {
+			utility.Error("%s", err)
+			os.Exit(1)
+		}
+
+		lb, err = client.GetLoadBalancer(lb.ID)
 		if err != nil {
 			utility.Error("%s", err)
 			os.Exit(1)
