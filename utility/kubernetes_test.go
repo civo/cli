@@ -3,6 +3,7 @@ package utility
 import (
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/civo/civogo"
@@ -180,98 +181,76 @@ func TestRemoveApplicationFromInstalledListWithMultiple(t *testing.T) {
 // 	}
 // }
 
-func TestRemoveNodePool(t *testing.T) {
-	pools := func(ids ...string) []civogo.KubernetesClusterPoolConfig {
-		s := []civogo.KubernetesClusterPoolConfig{}
-		for _, id := range ids {
-			s = append(s, civogo.KubernetesClusterPoolConfig{ID: id})
-		}
-		return s
-	}
-
+func TestMatchNodePools(t *testing.T) {
 	tests := []struct {
-		name       string
-		pools      []civogo.KubernetesClusterPoolConfig
-		remove     []string
-		wantPools  []string
-		wantRemove []string
+		name    string
+		ids     []string
+		search  string
+		partial func(id, search string) bool
+		want    []string
 	}{
 		{
-			name:       "removes the first pool",
-			pools:      pools("aaaaaa-1", "bbbbbb-2", "cccccc-3"),
-			remove:     []string{"aaaaaa"},
-			wantPools:  []string{"bbbbbb-2", "cccccc-3"},
-			wantRemove: []string{"aaaaaa-1"},
+			name:    "prefix of one ID",
+			ids:     []string{"aaaaaa-1", "bbbbbb-2", "cccccc-3"},
+			search:  "bbbbbb",
+			partial: strings.HasPrefix,
+			want:    []string{"bbbbbb-2"},
 		},
 		{
-			name:       "removes a middle pool",
-			pools:      pools("aaaaaa-1", "bbbbbb-2", "cccccc-3"),
-			remove:     []string{"bbbbbb"},
-			wantPools:  []string{"aaaaaa-1", "cccccc-3"},
-			wantRemove: []string{"bbbbbb-2"},
+			name:    "prefix of several IDs returns all of them",
+			ids:     []string{"worker-cpu", "system", "worker-gpu"},
+			search:  "worker",
+			partial: strings.HasPrefix,
+			want:    []string{"worker-cpu", "worker-gpu"},
 		},
 		{
-			name:       "removes the last pool",
-			pools:      pools("aaaaaa-1", "bbbbbb-2", "cccccc-3"),
-			remove:     []string{"cccccc"},
-			wantPools:  []string{"aaaaaa-1", "bbbbbb-2"},
-			wantRemove: []string{"cccccc-3"},
+			name:    "exact ID wins over a longer ID",
+			ids:     []string{"worker-gpu", "worker"},
+			search:  "worker",
+			partial: strings.HasPrefix,
+			want:    []string{"worker"},
 		},
 		{
-			name:       "empty slice does not panic",
-			pools:      pools(),
-			remove:     []string{"aaaaaa"},
-			wantPools:  []string{},
-			wantRemove: []string{},
+			name:    "ID fragment in the middle does not match as a prefix",
+			ids:     []string{"aaaaaa-bbbbbb", "cccccc-1"},
+			search:  "bbbbbb",
+			partial: strings.HasPrefix,
+			want:    []string{},
 		},
 		{
-			name:       "unknown ID leaves pools unchanged",
-			pools:      pools("aaaaaa-1", "bbbbbb-2"),
-			remove:     []string{"zzzzzz"},
-			wantPools:  []string{"aaaaaa-1", "bbbbbb-2"},
-			wantRemove: []string{},
+			name:    "ID fragment in the middle matches with Contains",
+			ids:     []string{"aaaaaa-bbbbbb", "cccccc-1"},
+			search:  "bbbbbb",
+			partial: strings.Contains,
+			want:    []string{"aaaaaa-bbbbbb"},
 		},
 		{
-			name:       "same ID twice removes only the matching pool",
-			pools:      pools("aaaaaa-1", "bbbbbb-2", "cccccc-3"),
-			remove:     []string{"bbbbbb", "bbbbbb"},
-			wantPools:  []string{"aaaaaa-1", "cccccc-3"},
-			wantRemove: []string{"bbbbbb-2"},
+			name:    "ID listed twice is one match",
+			ids:     []string{"aaaaaa-1", "aaaaaa-1"},
+			search:  "aaaaaa",
+			partial: strings.HasPrefix,
+			want:    []string{"aaaaaa-1"},
 		},
 		{
-			name:       "ID fragment in the middle of another ID does not match",
-			pools:      pools("aaaaaa-bbbbbb", "cccccc-1"),
-			remove:     []string{"bbbbbb"},
-			wantPools:  []string{"aaaaaa-bbbbbb", "cccccc-1"},
-			wantRemove: []string{},
+			name:    "unknown ID",
+			ids:     []string{"aaaaaa-1", "bbbbbb-2"},
+			search:  "zzzzzz",
+			partial: strings.HasPrefix,
+			want:    []string{},
+		},
+		{
+			name:    "no pools",
+			ids:     []string{},
+			search:  "aaaaaa",
+			partial: strings.HasPrefix,
+			want:    []string{},
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			defer func() {
-				if r := recover(); r != nil {
-					t.Errorf("RemoveNodePool panicked: %v", r)
-				}
-			}()
-
-			got := tt.pools
-			names := []string{}
-			for _, id := range tt.remove {
-				got, names = RemoveNodePool(got, id, names)
-			}
-
-			gotIDs := []string{}
-			for _, p := range got {
-				gotIDs = append(gotIDs, p.ID)
-			}
-			slices.Sort(gotIDs)
-
-			if !slices.Equal(gotIDs, tt.wantPools) {
-				t.Errorf("remaining pools = %v, want %v", gotIDs, tt.wantPools)
-			}
-			if !slices.Equal(names, tt.wantRemove) {
-				t.Errorf("removed names = %v, want %v", names, tt.wantRemove)
+			if got := MatchNodePools(tt.ids, tt.search, tt.partial); !slices.Equal(got, tt.want) {
+				t.Errorf("MatchNodePools(%v, %q) = %v, want %v", tt.ids, tt.search, got, tt.want)
 			}
 		})
 	}
