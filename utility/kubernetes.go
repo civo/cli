@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/civo/civogo"
@@ -318,23 +319,22 @@ func checkKubeDir() error {
 	return nil
 }
 
-// RemoveNodePool is a utility function to remove node pool from a kuberentes cluster
-func RemoveNodePool(s []civogo.KubernetesClusterPoolConfig, id string, names []string) ([]civogo.KubernetesClusterPoolConfig, []string) {
-	key := -1
-	for k, v := range s {
-		if strings.HasPrefix(v.ID, id) {
-			key = k
-			names = append(names, v.ID)
-			break
+// MatchNodePools returns the IDs that search can refer to. An exact ID always
+// wins over a partial one; otherwise it returns every ID that partial accepts
+// (strings.HasPrefix, strings.Contains), so callers can tell a unique match
+// from an ambiguous one.
+func MatchNodePools(ids []string, search string, partial func(id, search string) bool) []string {
+	if slices.Contains(ids, search) {
+		return []string{search}
+	}
+
+	matches := []string{}
+	for _, id := range ids {
+		if partial(id, search) && !slices.Contains(matches, id) {
+			matches = append(matches, id)
 		}
 	}
-
-	if key == -1 {
-		return s, names
-	}
-
-	s[len(s)-1], s[key] = s[key], s[len(s)-1]
-	return s[:len(s)-1], names
+	return matches
 }
 
 // UpdateNodePool is a utility function to update node pool from a kuberentes cluster

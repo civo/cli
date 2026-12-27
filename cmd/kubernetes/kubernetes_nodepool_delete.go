@@ -3,6 +3,7 @@ package kubernetes
 import (
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/civo/civogo"
@@ -98,34 +99,44 @@ var kubernetesNodePoolDeleteCmd = &cobra.Command{
 	},
 }
 
-// resolveNodePoolsToDelete maps each requested node pool ID prefix to the full
-// ID of a pool in the cluster. It fails, without deleting anything, when a
-// prefix matches no pool or when the deletion would leave the cluster with no
-// pools (the API refuses to delete the last pool, so we would otherwise fail
-// halfway through).
+// resolveNodePoolsToDelete maps each requested node pool ID, or prefix of one,
+// to the full ID of a pool in the cluster. It fails, without deleting anything,
+// when a prefix matches no pool or several, when the same pool is requested
+// twice, or when the deletion would leave the cluster with no pools (the API
+// refuses to delete the last pool, so we would otherwise fail halfway through).
 func resolveNodePoolsToDelete(pools []civogo.KubernetesPool, requested []string) ([]string, error) {
-	remaining := make([]civogo.KubernetesClusterPoolConfig, 0, len(pools))
+	poolIDs := make([]string, 0, len(pools))
 	for _, p := range pools {
-		remaining = append(remaining, civogo.KubernetesClusterPoolConfig{ID: p.ID})
+		poolIDs = append(poolIDs, p.ID)
 	}
 
 	var ids, notFound []string
-	for _, id := range requested {
-		before := len(ids)
-		remaining, ids = utility.RemoveNodePool(remaining, id, ids)
-		if len(ids) == before {
-			notFound = append(notFound, id)
+	for _, search := range requested {
+		matches := utility.MatchNodePools(poolIDs, search, strings.HasPrefix)
+		switch {
+		case len(matches) == 0:
+			notFound = append(notFound, search)
+		case len(matches) > 1:
+			return nil, ambiguousNodePoolError(search, matches)
+		case slices.Contains(ids, matches[0]):
+			return nil, fmt.Errorf("node pool %s was given more than once", matches[0])
+		default:
+			ids = append(ids, matches[0])
 		}
 	}
 
 	if len(notFound) > 0 {
 		return nil, fmt.Errorf("no node pool found matching %s", strings.Join(notFound, ", "))
 	}
-	if len(remaining) == 0 {
+	if len(ids) == len(pools) {
 		return nil, fmt.Errorf("cannot delete every node pool, a cluster needs at least one")
 	}
 
 	return ids, nil
+}
+
+func ambiguousNodePoolError(search string, matches []string) error {
+	return fmt.Errorf("%s matches more than one node pool (%s)", search, strings.Join(matches, ", "))
 }
 
 type nodePoolDeleter interface {

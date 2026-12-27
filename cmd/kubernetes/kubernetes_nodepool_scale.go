@@ -50,17 +50,9 @@ var kubernetesNodePoolScaleCmd = &cobra.Command{
 			os.Exit(1)
 		}
 
-		nodePoolFound := false
-		for _, pool := range kubernetesFindCluster.RequiredPools {
-			if strings.Contains(pool.ID, nodePoolID) {
-				nodePoolID = pool.ID
-				nodePoolFound = true
-				break
-			}
-		}
-
-		if !nodePoolFound {
-			utility.Error("Unable to find %q node pool inside %q cluster", nodePoolID, kubernetesFindCluster.Name)
+		nodePoolID, err = resolveNodePoolToScale(kubernetesFindCluster.RequiredPools, nodePoolID)
+		if err != nil {
+			utility.Error("%s in cluster %s", err, kubernetesFindCluster.Name)
 			os.Exit(1)
 		}
 
@@ -85,4 +77,23 @@ var kubernetesNodePoolScaleCmd = &cobra.Command{
 			fmt.Printf("The pool (%s) was scaled to (%s) in the cluster (%s)\n", utility.Green(nodePoolID), utility.Green(strconv.Itoa(numTargetNodesPoolScale)), utility.Green(kubernetesFindCluster.Name))
 		}
 	},
+}
+
+// resolveNodePoolToScale maps a full or partial node pool ID to the full ID of
+// a pool in the cluster. It fails when it matches no pool or several.
+func resolveNodePoolToScale(pools []civogo.RequiredPools, search string) (string, error) {
+	poolIDs := make([]string, 0, len(pools))
+	for _, p := range pools {
+		poolIDs = append(poolIDs, p.ID)
+	}
+
+	matches := utility.MatchNodePools(poolIDs, search, strings.Contains)
+	switch len(matches) {
+	case 0:
+		return "", fmt.Errorf("no node pool found matching %s", search)
+	case 1:
+		return matches[0], nil
+	default:
+		return "", ambiguousNodePoolError(search, matches)
+	}
 }

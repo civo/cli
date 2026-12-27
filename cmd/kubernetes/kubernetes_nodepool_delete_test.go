@@ -71,6 +71,72 @@ func TestResolveNodePoolsToDelete(t *testing.T) {
 	}
 }
 
+// Pools created with --name have readable IDs, so one ID can be the start of
+// another.
+func TestResolveNodePoolsToDeleteOverlappingIDs(t *testing.T) {
+	tests := []struct {
+		name      string
+		pools     []string
+		requested []string
+		want      []string
+		wantErr   string
+	}{
+		{
+			name:      "exact ID wins over a longer ID listed first",
+			pools:     []string{"worker-gpu", "worker", "system"},
+			requested: []string{"worker"},
+			want:      []string{"worker"},
+		},
+		{
+			name:      "exact ID wins over a longer ID listed last",
+			pools:     []string{"worker", "worker-gpu", "system"},
+			requested: []string{"worker"},
+			want:      []string{"worker"},
+		},
+		{
+			name:      "both overlapping IDs",
+			pools:     []string{"worker-gpu", "worker", "system"},
+			requested: []string{"worker", "worker-gpu"},
+			want:      []string{"worker", "worker-gpu"},
+		},
+		{
+			name:      "prefix of several IDs",
+			pools:     []string{"worker-cpu", "worker-gpu", "system"},
+			requested: []string{"worker"},
+			wantErr:   "worker matches more than one node pool (worker-cpu, worker-gpu)",
+		},
+		{
+			name:      "prefix stays ambiguous when another argument names one of the matches",
+			pools:     []string{"worker-cpu", "worker-gpu", "system"},
+			requested: []string{"worker-cpu", "worker"},
+			wantErr:   "worker matches more than one node pool (worker-cpu, worker-gpu)",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			pools := make([]civogo.KubernetesPool, 0, len(tt.pools))
+			for _, id := range tt.pools {
+				pools = append(pools, civogo.KubernetesPool{ID: id})
+			}
+
+			got, err := resolveNodePoolsToDelete(pools, tt.requested)
+			if tt.wantErr != "" {
+				if err == nil || err.Error() != tt.wantErr {
+					t.Fatalf("resolveNodePoolsToDelete(%v) = %v, %v, want error %q", tt.requested, got, err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("resolveNodePoolsToDelete(%v) unexpected error: %v", tt.requested, err)
+			}
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("resolveNodePoolsToDelete(%v) = %v, want %v", tt.requested, got, tt.want)
+			}
+		})
+	}
+}
+
 type fakeNodePoolDeleter struct {
 	calls  []string
 	failOn string
