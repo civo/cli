@@ -1,6 +1,9 @@
 package utility
 
-import "strings"
+import (
+	"fmt"
+	"strings"
+)
 
 // BoolToYesNo returns Yes or No depending on the value of a boolean
 // This wouldn't be as necessary if Go had a ternary operator
@@ -12,20 +15,29 @@ func BoolToYesNo(d bool) string {
 	return ret
 }
 
-// GetStringMap getStringMap convert string in the format a:1,b:2,c:3
-// in map[string]string, this is util for the flags StringArrayVarP
-func GetStringMap(s string) map[string]string {
-	entries := strings.Split(s, ",")
-
+// GetStringMap converts a string in the format a:1,b:2,c:3 to map[string]string.
+// An entry without a colon is rejected so that a typo in a flag fails loudly.
+func GetStringMap(s string) (map[string]string, error) {
 	m := make(map[string]string)
-	for _, e := range entries {
-		tokens := strings.Split(e, ":")
+	if strings.TrimSpace(s) == "" {
+		return m, nil
+	}
+
+	for _, e := range strings.Split(s, ",") {
+		e = strings.TrimSpace(e)
+		if e == "" {
+			continue
+		}
+		tokens := strings.SplitN(e, ":", 2)
+		if len(tokens) != 2 {
+			return nil, fmt.Errorf("invalid entry '%s', expected key:value", e)
+		}
 		k := strings.TrimSpace(tokens[0])
 		v := strings.TrimSpace(tokens[1])
 		m[k] = v
 	}
 
-	return m
+	return m, nil
 }
 
 // SliceToString converts a slice of strings to a single string, with elements separated by a comma and a space.
